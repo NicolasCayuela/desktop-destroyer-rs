@@ -1,5 +1,6 @@
 //! CPU-drawn pictures: title window, tool menu and stamp motifs. Fonts come from the system.
 
+use crate::game::{Board, Game};
 use crate::gpu::Image;
 use fontdue::{Font, FontSettings};
 
@@ -15,6 +16,27 @@ fn load(names: &[&str]) -> Result<Font, String> {
         .find_map(|n| std::fs::read(format!("{dir}\\Fonts\\{n}")).ok())
         .ok_or_else(|| format!("none of these system fonts were found: {names:?}"))
         .and_then(|b| Font::from_bytes(b, FontSettings::default()).map_err(String::from))
+}
+
+/// The program's logo, 256 pixels wide.
+pub fn logo() -> Image {
+    let mut r = png::Decoder::new(&include_bytes!("../assets/logo.png")[..]).read_info().expect("built-in picture");
+    let mut px = vec![0; r.output_buffer_size()];
+    let i = r.next_frame(&mut px).expect("built-in picture");
+    assert_eq!(i.color_type, png::ColorType::Rgba, "the logo needs an alpha channel");
+    Image { w: i.width, h: i.height, px }
+}
+
+/// Pixels per unit of the title layout, and its corner.
+fn title_scale(w: u32, h: u32) -> (f32, [f32; 2]) {
+    let s = (w as f32 / 760.0).min(h as f32 / 600.0);
+    (s, [(w as f32 - 760.0 * s) / 2.0, (h as f32 - 600.0 * s) / 2.0])
+}
+/// The tools offered by the title window.
+pub fn title_board(w: u32, h: u32) -> Board {
+    let (s, [ox, oy]) = title_scale(w, h);
+    let cell = (29.0 * s).floor().max(1.0);
+    Board { at: [(ox + 380.0 * s - 12.0 * cell).round(), (oy + 204.0 * s).round()], cell }
 }
 
 const NAVY: [u8; 3] = [40, 0, 84];
@@ -55,6 +77,29 @@ impl Image {
             *p = (*p as f32 * (1.0 - a) + c as f32 * a).round() as u8;
         }
     }
+    /// Draw a picture `size` pixels wide, averaging its pixels.
+    fn paste(&mut self, img: &Image, x: f32, y: f32, size: f32) {
+        let k = img.w as f32 / size;
+        for oy in 0..size as u32 {
+            for ox in 0..size as u32 {
+                let (mut sum, mut n) = ([0.0f32; 4], 0.0);
+                for sy in (oy as f32 * k) as u32..(((oy + 1) as f32 * k).ceil() as u32).min(img.h) {
+                    for sx in (ox as f32 * k) as u32..(((ox + 1) as f32 * k).ceil() as u32).min(img.w) {
+                        let p = &img.px[((sy * img.w + sx) * 4) as usize..][..4];
+                        let a = p[3] as f32;
+                        for (s, v) in sum.iter_mut().zip([p[0] as f32 * a, p[1] as f32 * a, p[2] as f32 * a, a]) {
+                            *s += v;
+                        }
+                        n += 1.0;
+                    }
+                }
+                if sum[3] > 0.0 {
+                    let c = [0, 1, 2].map(|i| (sum[i] / sum[3]) as u8);
+                    self.blend(x as i32 + ox as i32, y as i32 + oy as i32, c, sum[3] / n / 255.0);
+                }
+            }
+        }
+    }
     pub fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, c: [u8; 3]) {
         for yy in y..y + h {
             for xx in x..x + w {
@@ -90,47 +135,55 @@ impl Fonts {
         })
     }
 
-    /// Title window, laid out on a 500 x 400 grid.
+    /// Names of the tools under the icons of a `Board`.
+    fn names(&self, img: &mut Image, b: Board) {
+        let c = b.cell;
+        for (i, n) in TOOL_NAMES.iter().enumerate() {
+            let [x, y, ..] = b.slot(i);
+            text(img, &self.sans, n, c * 0.44, x + 2.0 * c, y + 2.78 * c, 0.5, WHITE);
+        }
+        img.rect((b.at[0] + 11.98 * c) as i32, b.at[1] as i32, (c * 0.05).ceil() as i32, (9.0 * c) as i32, [120, 80, 170]);
+    }
+
+    /// Title window, laid out on a 760 x 600 grid. Icons are drawn on top by the GPU.
     pub fn intro(&self, w: u32, h: u32) -> Image {
         let mut img = Image::filled(w, h, [NAVY[0], NAVY[1], NAVY[2], 255]);
-        let s = (w as f32 / 500.0).min(h as f32 / 400.0);
-        let (ox, oy) = ((w as f32 - 500.0 * s) / 2.0, (h as f32 - 400.0 * s) / 2.0);
+        let (s, [ox, oy]) = title_scale(w, h);
+        img.paste(&logo(), ox + 34.0 * s, oy + 20.0 * s, 136.0 * s);
+        let b = title_board(w, h);
+        let c = b.cell;
+        img.rect((b.at[0] - c * 0.2) as i32, (b.at[1] - c * 0.2) as i32, (c * 24.4) as i32, (c * 9.4) as i32, [54, 8, 106]);
+        self.names(&mut img, b);
         let mut t = |f: &Font, txt: &str, px: f32, x: f32, y: f32, a: f32, c| text(&mut img, f, txt, px * s, ox + x * s, oy + y * s, a, c);
-        t(&self.serif, "Desktop Destroyer", 50.0, 250.0, 58.0, 0.5, YELLOW);
-        t(&self.serif, "A ray-traced tribute, written in Rust", 21.0, 250.0, 92.0, 0.5, [90, 235, 110]);
-        t(&self.serif, "After Desktop Games (2000)", 21.0, 250.0, 126.0, 0.5, [255, 90, 235]);
-        t(&self.serif, "by Ing. Miroslav Němeček, Gemtree Software", 21.0, 250.0, 152.0, 0.5, [255, 150, 60]);
-        for (i, (k, v)) in [
-            ("1 to 9 (F1 to F9) ...", "classic tools"),
-            ("Shift + 1 to 9 ...", "silly tools"),
-            ("left mouse button ...", "action"),
-            ("right mouse button ...", "menu"),
-            ("Esc ...", "quit"),
-        ]
-        .iter()
-        .enumerate()
-        {
-            let y = 206.0 + 26.0 * i as f32;
-            t(&self.sans, k, 17.0, 262.0, y, 1.0, WHITE);
-            t(&self.sans, v, 17.0, 270.0, y, 0.0, WHITE);
-        }
-        t(&self.serif, "Press any key to start...", 24.0, 250.0, 366.0, 0.5, [190, 190, 255]);
+        t(&self.serif, "Desktop Destroyer", 60.0, 460.0, 72.0, 0.5, YELLOW);
+        t(&self.serif, "A ray-traced tribute, written in Rust", 22.0, 460.0, 104.0, 0.5, [90, 235, 110]);
+        t(&self.serif, "After Desktop Games (2000) by Ing. Miroslav Němeček, Gemtree Software", 17.5, 460.0, 134.0, 0.5, [255, 150, 60]);
+        t(&self.sans, "Classic tools: 1 to 9", 15.0, 206.0, 186.0, 0.5, YELLOW);
+        t(&self.sans, "Silly tools: Shift + 1 to 9", 15.0, 554.0, 186.0, 0.5, YELLOW);
+        t(&self.serif, "Pick a tool to start smashing, or press any key", 25.0, 380.0, 515.0, 0.5, [190, 190, 255]);
+        t(&self.sans, "left button = action     right button = menu     wheel = next tool", 15.0, 380.0, 550.0, 0.5, WHITE);
+        t(&self.sans, "Tab = show or hide the toolbar     Esc = quit", 15.0, 380.0, 575.0, 0.5, WHITE);
         img
     }
 
-    /// Tool menu: 24 x 10 cells of `u` pixels, icons are drawn on top by the GPU.
+    /// Tool menu, 24 x 10 cells of `u` pixels, and the toolbar below it. Icons are drawn on top by the GPU.
     pub fn menu(&self, u: f32) -> Image {
-        let (w, h) = ((24.0 * u) as u32, (10.0 * u) as u32);
-        let mut img = Image::filled(w, h, [NAVY[0], NAVY[1], NAVY[2], 255]);
-        for (i, n) in TOOL_NAMES.iter().enumerate() {
-            let (cx, cy) = ((i % 9 % 3 + i / 9 * 3) as f32 * 4.0 + 2.0, (i % 9 / 3) as f32 * 3.0 + 2.78);
-            text(&mut img, &self.sans, n, u * 0.44, cx * u, cy * u, 0.5, WHITE);
-        }
-        img.rect(0, (9.0 * u) as i32, w as i32, (u * 0.05).ceil() as i32, WHITE);
-        img.rect((11.98 * u) as i32, 0, (u * 0.05).ceil() as i32, (9.0 * u) as i32, [120, 80, 170]);
-        for (s, x) in [("right button = back", 4.0), ("Shift + 1 to 9 = silly tools", 12.0), ("Esc = quit", 20.0)] {
+        let [w, h] = Game::panel_size(u);
+        let mut img = Image::filled(w as u32, h as u32, [NAVY[0], NAVY[1], NAVY[2], 255]);
+        self.names(&mut img, Board { at: [0.0; 2], cell: u });
+        img.rect(0, (9.0 * u) as i32, (24.0 * u) as i32, (u * 0.05).ceil() as i32, WHITE);
+        for (s, x) in [("right button = back", 3.2), ("S1 = Shift + 1", 9.2), ("Tab = toolbar", 15.0), ("Esc = quit", 20.6)] {
             text(&mut img, &self.sans, s, u * 0.44, x * u, 9.66 * u, 0.5, YELLOW);
         }
+        let ([cw, ch], top) = (Game::dock_cell(u), 10.0 * u);
+        // the toolbar lets the desktop shine through
+        let row = w as usize * 4;
+        img.px[top as usize * row..].as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 205);
+        for (i, n) in TOOL_NAMES.iter().enumerate() {
+            let key = n.split(':').next().unwrap_or_default();
+            text(&mut img, &self.sans, key, u * 0.34, (i as f32 + 0.5) * cw, top + ch - u * 0.1, 0.5, WHITE);
+        }
+        img.rect((9.0 * cw) as i32, top as i32, (u * 0.04).ceil() as i32, ch as i32, [150, 110, 200]);
         img
     }
 

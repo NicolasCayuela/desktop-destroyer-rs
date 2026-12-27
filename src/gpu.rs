@@ -193,7 +193,8 @@ pub struct Gpu {
     blocking: bool,
     /// Something was left out of the last frame.
     pub incomplete: bool,
-    sheet: Option<Sheet>,
+    /// The toolbar and the menu each keep their icons.
+    sheets: Vec<Sheet>,
     format: wgpu::TextureFormat,
     p_ui: wgpu::RenderPipeline,
     atlas: wgpu::TextureView,
@@ -362,7 +363,7 @@ impl Gpu {
             tools,
             blocking,
             incomplete: false,
-            sheet: None,
+            sheets: Vec::new(),
             format,
             adapter_name: format!("{} ({:?})", info.name, info.backend),
             device,
@@ -462,7 +463,7 @@ impl Gpu {
             [&self.canvas.albedo, &self.canvas.surf, &self.dummy, &self.atlas],
         );
         self.held = None;
-        self.sheet = None;
+        self.sheets.clear();
     }
 
     /// Replace the UI texture. Call before `set_desktop`, which binds it.
@@ -530,12 +531,12 @@ impl Gpu {
     /// Draw the missing menu icons, as far as their pipelines are ready.
     fn draw_icons(&mut self, f: &Frame, g: &Globals) {
         let a = f.icon_area;
-        if self.sheet.as_ref().is_none_or(|s| s.area != a) {
+        if self.sheets.iter().all(|s| s.area != a) {
             let view = self.target((a[2] as u32, a[3] as u32), self.format).create_view(&Default::default());
             let bind = bind(&self.device, &self.layout, &self.globals, &self.sampler, [&self.dummy, &self.dummy, &self.dummy, &view]);
-            self.sheet = Some(Sheet { area: a, view, bind, ready: 0 });
+            self.sheets.push(Sheet { area: a, view, bind, ready: 0 });
         }
-        let Some(sheet) = &self.sheet else { return };
+        let Some(sheet) = self.sheets.iter().find(|s| s.area == a) else { return };
         let missing: Vec<_> = f.icons.iter().filter(|(t, _)| sheet.ready >> t & 1 == 0).collect();
         let todo: Vec<_> = missing.iter().filter(|(t, _)| self.available(*t)).collect();
         self.incomplete |= todo.len() < missing.len();
@@ -575,7 +576,7 @@ impl Gpu {
         }
         self.queue.submit([enc.finish()]);
         let done = todo.iter().fold(0, |m, (t, _)| m | 1 << t);
-        if let Some(s) = &mut self.sheet {
+        if let Some(s) = self.sheets.iter_mut().find(|s| s.area == a) {
             s.ready |= done;
         }
     }
@@ -730,7 +731,7 @@ impl Gpu {
                     p.set_bind_group(0, &self.canvas.view_bg, &[]);
                 }
                 if before {
-                    if let (Some(q), Some(s)) = (&icon_quad, &self.sheet) {
+                    if let (Some(q), Some(s)) = (&icon_quad, self.sheets.iter().find(|s| s.area == f.icon_area)) {
                         p.set_pipeline(&self.p_ui);
                         p.set_bind_group(0, &s.bind, &[]);
                         p.draw(0..4, q.clone());

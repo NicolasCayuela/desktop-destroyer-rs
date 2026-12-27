@@ -1,3 +1,5 @@
+<img src="assets/logo.png" width="128" align="right" alt="Logo: a hammer smashing a screen">
+
 # Desktop Destroyer
 
 Smash, burn, paint and infest a picture of your own desktop. A tribute to a classic Windows toy from 2000,
@@ -10,7 +12,9 @@ The picture is never saved or sent anywhere. Press `Esc` and your desktop is bac
 
 ## Tools
 
-![All tools](docs/menu.jpg)
+Pick a tool in the title window, then change it at any time with the toolbar, the menu, the keyboard or the wheel.
+
+![Title window](docs/title.jpg)
 
 | Key | Classic tool | Keys | Silly tool |
 |---|---|---|---|
@@ -28,6 +32,7 @@ The picture is never saved or sent anywhere. Press `Esc` and your desktop is bac
 |---|---|
 | Left button | Use the tool |
 | Right button | Menu |
+| `Tab` | Show or hide the toolbar, which steps aside while you smash |
 | Wheel | Next or previous tool |
 | `1`-`9`, `F1`-`F9`, numeric pad | Pick a tool, `Shift` for the silly ones |
 | `Esc` | Quit |
@@ -51,6 +56,7 @@ Other modes:
 |---|---|
 | `--demo DIR [tool...]` | Plays the tools on a made-up desktop and writes pictures |
 | `--bench [tool...]` | Measures frame times in 1920x1080 |
+| `--sprite TOOL FILE` | Renders one tool alone on a transparent background |
 | `--wav DIR` | Writes every synthesized sound as a WAV file |
 
 Set `DESKTOP_DESTROYER_STATS=1` to print the average frame rate on exit.
@@ -75,7 +81,7 @@ Measured in 1920x1080 on a laptop with integrated graphics (Intel Core 7 150U), 
 | Simulation | under 0.1 ms per frame |
 | At rest | no drawing: 0% GPU, about 1% of one CPU core |
 | Chain-saw running at 60 fps | about 12% of one CPU core, 35% GPU |
-| Private memory | about 215 MB, graphics memory included |
+| Private memory | about 200 MB, graphics memory included |
 
 The heaviest moments, such as many bomb ducks at once, can still go over 8.3 ms on such a machine.
 

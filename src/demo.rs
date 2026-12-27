@@ -115,10 +115,10 @@ pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
     let mut gpu = Gpu::new(&instance, None, |_| wgpu::TextureFormat::Rgba8Unorm, &fonts.stamps(), Some(4), true)?;
     println!("GPU: {}", gpu.adapter_name);
 
-    let title = (750, 600);
+    let title = (950, 750);
     gpu.set_panel(&fonts.intro(title.0, title.1));
     gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
-    save_png(&dir.join("title.png"), &gpu.render_image(title, &crate::title_frame(title, 0.0)))?;
+    save_png(&dir.join("title.png"), &gpu.render_image(title, &crate::title_frame(title, Some(CHAINSAW))))?;
 
     let img = desktop(size.0, size.1);
     gpu.set_panel(&fonts.menu(Game::cell_size(size.0, size.1)));
@@ -133,6 +133,7 @@ pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
     for (tool, name) in NAMES.iter().enumerate().filter(|(_, n)| only.is_empty() || only.contains(n)) {
         s.gpu.set_desktop(&img);
         s.game = Game::new(&img, 11 + tool as u32);
+        s.game.dock_on = false;
         if tool == WASH {
             s.game.select(FLAME);
             s.run(DT, false, |_| [0.3, 0.4]);
@@ -275,6 +276,9 @@ pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
         }
     }
     save_png(&dir.join("mayhem.png"), &s.shot())?;
+    s.run(1.0, false, |_| [0.62, 0.62]);
+    s.run(DT, false, |_| [0.633, 0.95]);
+    save_png(&dir.join("toolbar.png"), &s.shot())?;
     s.game.menu_open = true;
     s.run(DT, false, |_| [0.42, 0.46]);
     save_png(&dir.join("menu.png"), &s.shot())?;
@@ -316,6 +320,38 @@ pub fn bench(only: &[&str]) -> Result<(), String> {
         println!("{name:18} median {m:5.2} ms = {:4.0} fps   90% under {p90:5.2} ms   simulation {:.3} ms   shader {compile:.2} s", 1000.0 / m, stat(&cpu, 0.5));
     }
     Ok(())
+}
+
+/// Render one tool alone on a transparent background; used to draw the logo.
+pub fn sprite(name: &str, path: &Path) -> Result<(), String> {
+    const S: u32 = 1024;
+    let tool = NAMES.iter().position(|n| *n == name).ok_or("unknown tool")?;
+    let fonts = Fonts::load()?;
+    let mut gpu = Gpu::new(&crate::gpu::instance(), None, |_| wgpu::TextureFormat::Rgba8Unorm, &fonts.stamps(), Some(4), true)?;
+    gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
+    let k = 116.0;
+    let r = TOOL_RECT[tool];
+    let at = [512.0 - (r[0] + r[2]) / 2.0 * k, 512.0 + (r[1] + r[3]) / 2.0 * k];
+    let [black, white] = [0.0, 1.0].map(|v| {
+        let f = crate::gpu::Frame {
+            unit: 32.0,
+            ui_only: true,
+            ui: vec![crate::gpu::Inst { a: [0.0, 0.0, S as f32, S as f32], b: [0.0; 4], c: [v, v, v, 1.0] }],
+            tools: vec![(tool, crate::gpu::Inst { a: [at[0], at[1], k, 1.0], b: [1.0, 0.0, 0.0, 0.0], c: r })],
+            ..Default::default()
+        };
+        gpu.render_image((S, S), &f)
+    });
+    // what a white background adds is what the tool does not cover
+    let mut out = black;
+    for (p, w) in out.px.as_chunks_mut::<4>().0.iter_mut().zip(white.px.as_chunks::<4>().0) {
+        let a = 255 - w[1].saturating_sub(p[1]) as u32;
+        for c in &mut p[..3] {
+            *c = (*c as u32 * 255 / a.max(1)).min(255) as u8;
+        }
+        p[3] = a as u8;
+    }
+    save_png(path, &out)
 }
 
 pub fn wav(dir: &Path) -> Result<(), String> {

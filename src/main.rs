@@ -23,22 +23,19 @@ use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{KeyCode, ModifiersState, PhysicalKey},
-    window::{Fullscreen, Window, WindowId},
+    window::{Fullscreen, Icon, Window, WindowButtons, WindowId},
 };
 
-/// Title picture with two live tools underneath the controls.
-pub fn title_frame(size: (u32, u32), time: f32) -> Frame {
-    let (w, h) = (size.0 as f32, size.1 as f32);
-    let cell = w / 500.0 * 36.0;
+/// Title picture: every tool can be picked. `hover` is the one under the mouse.
+pub fn title_frame(size: (u32, u32), hover: Option<usize>) -> Frame {
+    let b = text::title_board(size.0, size.1);
     Frame {
-        time,
         unit: 32.0,
         ui_only: true,
-        ui: vec![Inst { a: [0.0, 0.0, w, h], b: [0.0, 0.0, 1.0, 1.0], c: [0.0; 4] }],
-        tools: vec![
-            (sim::HAMMER, game::icon(sim::HAMMER, [w * 0.09, h * 0.60], cell, time)),
-            (sim::CHAINSAW, game::icon(sim::CHAINSAW, [w * 0.89, h * 0.60], cell, time)),
-        ],
+        ui: vec![Inst { a: [0.0, 0.0, size.0 as f32, size.1 as f32], b: [0.0, 0.0, 1.0, 1.0], c: [0.0; 4] }],
+        icon_area: b.area(),
+        icons: (0..sim::TOOLS).map(|i| (i, b.icon(i, 0.0))).collect(),
+        ui_top: hover.map_or(vec![], |i| b.highlight(i).to_vec()),
         ..Default::default()
     }
 }
@@ -54,6 +51,10 @@ struct App {
     start: Instant,
     last: Instant,
     focused: bool,
+    /// Mouse position on the title window.
+    pointer: [f32; 2],
+    /// The system cursor is showing, and not the tool in hand.
+    cursor: bool,
     frames: u32,
     /// Seconds spent drawing without a pause, for the statistics.
     busy: f32,
@@ -64,9 +65,12 @@ struct App {
 
 impl App {
     fn new(el: &ActiveEventLoop) -> Result<Self, String> {
+        let logo = text::logo();
         let attrs = Window::default_attributes()
             .with_title("Desktop Destroyer")
-            .with_inner_size(LogicalSize::new(500.0, 400.0))
+            .with_inner_size(LogicalSize::new(760.0, 600.0))
+            .with_enabled_buttons(WindowButtons::CLOSE | WindowButtons::MINIMIZE)
+            .with_window_icon(Icon::from_rgba(logo.px, logo.w, logo.h).ok())
             .with_resizable(false);
         let window = Arc::new(el.create_window(attrs).map_err(|e| e.to_string())?);
         if let Some(m) = window.current_monitor() {
@@ -115,11 +119,15 @@ impl App {
         gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
         let audio = audio::Audio::new().map_err(|e| eprintln!("sound disabled: {e}")).ok();
         let now = Instant::now();
-        Ok(Self { window, surface, config, gpu, audio, game: None, start: now, last: now, focused: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), stale: true })
+        Ok(Self { window, surface, config, gpu, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), stale: true })
+    }
+
+    fn title_hover(&self) -> Option<usize> {
+        text::title_board(self.config.width, self.config.height).hit(self.pointer)
     }
 
     /// Hide the title, photograph the screen, then cover it.
-    fn begin(&mut self) -> Result<(), String> {
+    fn begin(&mut self, tool: usize) -> Result<(), String> {
         let m = self.window.current_monitor().or_else(|| self.window.primary_monitor()).ok_or("no monitor found")?;
         self.window.set_visible(false);
         std::thread::sleep(Duration::from_millis(350)); // let the closing animation finish
@@ -129,12 +137,12 @@ impl App {
         self.gpu.set_desktop(&shot);
         let mut game = Game::new(&shot, self.start.elapsed().as_micros() as u32);
         game.input.mouse = [s.width as f32 / 2.0, s.height as f32 / 2.0];
-        game.select(sim::HAMMER);
+        game.select(tool);
         self.window.set_fullscreen(Some(Fullscreen::Borderless(Some(m))));
         self.window.set_visible(true);
         self.window.focus_window();
-        self.window.set_cursor_visible(false);
         self.game = Some(game);
+        self.show_cursor();
         self.stale = true;
         self.last = Instant::now();
         self.start = self.last;
@@ -147,15 +155,23 @@ impl App {
         if let Some(g) = &mut self.game {
             g.menu_open = open;
             self.stale = true;
-            self.window.set_cursor_visible(open);
+        }
+        self.show_cursor();
+    }
+    /// The system cursor points at the menu and at the toolbar; elsewhere the tool replaces it.
+    fn show_cursor(&mut self) {
+        let on = self.game.as_ref().is_none_or(|g| g.menu_open || g.over_dock());
+        if on != self.cursor {
+            self.cursor = on;
+            self.window.set_cursor_visible(on);
         }
     }
     fn choose(&mut self, tool: usize) {
         if let Some(g) = &mut self.game {
             g.select(tool);
             self.stale = true;
-            self.window.set_cursor_visible(false);
         }
+        self.show_cursor();
     }
 
     /// An untouched game asks for no frame at all.
@@ -192,8 +208,9 @@ impl App {
                 g.sim.sfx.clear();
                 g.frame(dt)
             }
-            None => title_frame(size, 0.0),
+            None => title_frame(size, self.title_hover()),
         };
+        self.show_cursor();
         let out = match self.surface.get_current_texture() {
             Ok(t) => t,
             Err(wgpu::SurfaceError::OutOfMemory) => return Err("the GPU ran out of memory".into()),
@@ -242,8 +259,12 @@ impl App {
                 if self.game.is_none() {
                     // Alt, Ctrl, Win and friends belong to the system
                     if !is_modifier(code) {
-                        self.begin()?;
+                        let shift = if self.mods.shift_key() { 9 } else { 0 };
+                        self.begin(tool_key(code).map_or(sim::HAMMER, |t| t + shift))?;
                     }
+                } else if let (KeyCode::Tab, Some(g)) = (code, &mut self.game) {
+                    g.dock_on = !g.dock_on;
+                    self.stale = true;
                 } else if let Some(t) = tool_key(code) {
                     self.choose(if self.mods.shift_key() { t + 9 } else { t });
                 }
@@ -264,15 +285,21 @@ impl App {
             WindowEvent::CursorMoved { position, .. } => {
                 if let Some(g) = &mut self.game {
                     g.input.mouse = [position.x as f32, position.y as f32];
+                } else {
+                    let before = self.title_hover();
+                    self.pointer = [position.x as f32, position.y as f32];
+                    self.stale |= before != self.title_hover();
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let down = state == ElementState::Pressed;
                 match (&mut self.game, button) {
-                    (None, MouseButton::Left | MouseButton::Right) if down => self.begin()?,
+                    (None, MouseButton::Left | MouseButton::Right) if down => self.begin(self.title_hover().unwrap_or(sim::HAMMER))?,
                     (Some(g), MouseButton::Left) => {
+                        // asked before the button counts as a stroke, which would hide the toolbar
+                        let pick = g.hovered().filter(|_| down);
                         g.input.left = down;
-                        if let (true, true, Some(t)) = (down, g.menu_open, g.hovered()) {
+                        if let Some(t) = pick {
                             self.choose(t);
                         }
                     }
@@ -356,8 +383,8 @@ fn play() -> Result<(), String> {
     if let Some(a) = shell.app.take()
         && std::env::var_os("DESKTOP_DESTROYER_STATS").is_some()
     {
-        let playing = a.game.is_some();
-        eprintln!("{} | {}x{} | playing: {playing} | sound: {} | {:.1} fps while drawing", a.gpu.adapter_name, a.config.width, a.config.height, a.audio.is_some(), a.frames as f32 / a.busy.max(1e-3));
+        let playing = a.game.as_ref().map(|g| text::TOOL_NAMES[g.sim.tool]);
+        eprintln!("{} | {}x{} | playing: {playing:?} | sound: {} | {:.1} fps while drawing", a.gpu.adapter_name, a.config.width, a.config.height, a.audio.is_some(), a.frames as f32 / a.busy.max(1e-3));
     }
     shell.error.map_or(Ok(()), Err)
 }
@@ -375,6 +402,7 @@ fn main() {
     let headless = match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["--demo", dir, ref only @ ..] => Some(demo::run(Path::new(dir), only)),
         ["--bench", ref only @ ..] => Some(demo::bench(only)),
+        ["--sprite", tool, file] => Some(demo::sprite(tool, Path::new(file))),
         ["--wav", dir] => Some(demo::wav(Path::new(dir))),
         _ => None,
     };
