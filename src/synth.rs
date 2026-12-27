@@ -1,0 +1,564 @@
+//! Every sound is synthesised at start-up; no recordings are shipped.
+
+use crate::rng::Rng;
+use std::f32::consts::{PI, TAU};
+
+pub const RATE: usize = 44_100;
+const SR: f32 = RATE as f32;
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Sfx {
+    /// 0 = dark spot, dull thud; 7 = bright spot, ringing glass.
+    Smash(u8),
+    Shell(u8),
+    GunTail,
+    FlameBegin,
+    FlameEnd,
+    PaintShot,
+    Splat,
+    Phaser,
+    Stamp,
+    Drop,
+    Squish,
+    Anvil,
+    Pie,
+    Squeak,
+    Boom,
+    Meow,
+    Scratch,
+    Zap,
+    Stick,
+    Pop,
+    Collapse,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Loop {
+    Idle,
+    Saw,
+    Gun,
+    Flame,
+    Fire,
+    Termite,
+    Wash,
+    Hole,
+    Magnet,
+    Pour,
+    Roll,
+}
+
+impl Loop {
+    pub const COUNT: usize = 11;
+}
+
+impl Sfx {
+    pub const COUNT: usize = 36;
+    pub fn index(self) -> usize {
+        match self {
+            Sfx::Smash(k) => k as usize,
+            Sfx::Shell(k) => 8 + k as usize,
+            Sfx::GunTail => 17,
+            Sfx::FlameBegin => 18,
+            Sfx::FlameEnd => 19,
+            Sfx::PaintShot => 20,
+            Sfx::Splat => 21,
+            Sfx::Phaser => 22,
+            Sfx::Stamp => 23,
+            Sfx::Drop => 24,
+            Sfx::Squish => 25,
+            Sfx::Anvil => 26,
+            Sfx::Pie => 27,
+            Sfx::Squeak => 28,
+            Sfx::Boom => 29,
+            Sfx::Meow => 30,
+            Sfx::Scratch => 31,
+            Sfx::Zap => 32,
+            Sfx::Stick => 33,
+            Sfx::Pop => 34,
+            Sfx::Collapse => 35,
+        }
+    }
+}
+
+pub struct Bank {
+    pub sfx: Vec<Vec<f32>>,
+    pub loops: Vec<Vec<f32>>,
+}
+
+/// State-variable filter: returns (low, band, high).
+#[derive(Default)]
+struct Svf {
+    l: f32,
+    b: f32,
+}
+impl Svf {
+    fn run(&mut self, x: f32, hz: f32, q: f32) -> (f32, f32, f32) {
+        // two half steps keep it stable up to ~12 kHz
+        let f = 2.0 * (PI * hz.min(12_000.0) / (SR * 2.0)).sin();
+        let mut h = 0.0;
+        for _ in 0..2 {
+            self.l += f * self.b;
+            h = x - self.l - self.b / q;
+            self.b += f * h;
+        }
+        (self.l, self.b, h)
+    }
+}
+
+fn len(secs: f32) -> usize {
+    (secs * SR) as usize
+}
+fn env(t: f32, attack: f32, decay: f32) -> f32 {
+    (t / attack).min(1.0) * (-t / decay).exp()
+}
+/// Add a decaying sine.
+fn ping(out: &mut [f32], at: f32, hz: f32, amp: f32, decay: f32) {
+    let start = len(at);
+    for (i, o) in out.iter_mut().enumerate().skip(start).take(len(decay * 7.0)) {
+        let t = (i - start) as f32 / SR;
+        *o += (TAU * hz * t).sin() * amp * env(t, 0.0006, decay);
+    }
+}
+/// Add a filtered noise burst; `band` picks band-pass over low-pass.
+#[allow(clippy::too_many_arguments)]
+fn burst(out: &mut [f32], r: &mut Rng, at: f32, hz: (f32, f32), q: f32, amp: f32, attack: f32, decay: f32, band: bool) {
+    let mut f = Svf::default();
+    let start = len(at);
+    for (i, o) in out.iter_mut().enumerate().skip(start) {
+        let t = (i - start) as f32 / SR;
+        let e = env(t, attack, decay);
+        if t > attack && e < 1e-4 {
+            break;
+        }
+        let cut = hz.1 + (hz.0 - hz.1) * (-t / decay).exp();
+        let (l, b, _) = f.run(r.s(), cut, q);
+        *o += if band { b } else { l } * amp * e;
+    }
+}
+/// Small diffuse room.
+fn room(out: &mut [f32], wet: f32, size: f32) {
+    let mut acc = vec![0.0; out.len()];
+    for (k, d) in [0.0297f32, 0.0371, 0.0411, 0.0437, 0.0533].iter().enumerate() {
+        let n = len(d * size);
+        let g = 0.76 - k as f32 * 0.02;
+        let mut line = vec![0.0f32; n];
+        let mut lp = 0.0;
+        for i in 0..out.len() {
+            let y = line[i % n];
+            lp += (y - lp) * 0.45;
+            line[i % n] = out[i] + lp * g;
+            acc[i] += y * 0.2;
+        }
+    }
+    for (o, a) in out.iter_mut().zip(acc) {
+        *o += a * wet;
+    }
+}
+fn finish(mut v: Vec<f32>, peak: f32) -> Vec<f32> {
+    // remove rumble, soft clip, normalise and fade the tail
+    let (mut px, mut py) = (0.0, 0.0);
+    for x in v.iter_mut() {
+        let y = *x - px + 0.996 * py;
+        px = *x;
+        py = y;
+        *x = y;
+    }
+    let m = v.iter().fold(1e-6f32, |m, x| m.max(x.abs()));
+    v.iter_mut().for_each(|x| *x = (*x / m * 1.5).tanh() / 1.5f32.tanh() * peak);
+    let (n, f) = (v.len(), len(0.02).min(v.len()));
+    for i in 0..f {
+        v[n - 1 - i] *= i as f32 / f as f32;
+    }
+    v
+}
+/// Cross-fade the extra tail over the head so the loop has no seam.
+fn seamless(mut v: Vec<f32>, secs: f32, peak: f32) -> Vec<f32> {
+    let n = len(secs);
+    let f = v.len() - n;
+    for i in 0..f {
+        let k = i as f32 / f as f32;
+        v[i] = v[i] * k.sqrt() + v[n + i] * (1.0 - k).sqrt();
+    }
+    v.truncate(n);
+    let m = v.iter().fold(1e-6f32, |m, x| m.max(x.abs()));
+    v.iter_mut().for_each(|x| *x = (*x / m * 1.4).tanh() / 1.4f32.tanh() * peak);
+    v
+}
+
+fn smash(k: u8, r: &mut Rng) -> Vec<f32> {
+    let bright = k as f32 / 7.0;
+    let mut v = vec![0.0; len(0.7 + 0.9 * bright)];
+    // the blow itself
+    ping(&mut v, 0.0, 95.0 + 50.0 * bright, 1.0 - 0.45 * bright, 0.055);
+    burst(&mut v, r, 0.0, (2200.0, 300.0), 0.8, 1.1, 0.0008, 0.035, false);
+    burst(&mut v, r, 0.002, (3000.0 + 5000.0 * bright, 2500.0), 0.9, 0.35 + 0.9 * bright, 0.001, 0.05 + 0.07 * bright, true);
+    // glass splitting, then falling pieces
+    for i in 0..(5.0 + 38.0 * bright) as usize {
+        let at = if i < 9 { r.f() * 0.02 } else { 0.03 + r.f() * r.f() * 0.75 };
+        let hz = r.range(1500.0, 3200.0 + 5200.0 * bright);
+        let a = (0.05 + 0.20 * bright) * r.f() * (1.0 - at * 0.8);
+        let d = r.range(0.012, 0.03 + 0.07 * bright);
+        for h in [1.0, 1.53, 2.31] {
+            ping(&mut v, at, hz * h, a / h, d / h);
+        }
+        burst(&mut v, r, at, (7000.0, 5000.0), 1.2, a * 0.8, 0.0005, 0.006, true);
+    }
+    room(&mut v, 0.35, 0.8);
+    finish(v, 0.9)
+}
+
+fn shell(k: u8, r: &mut Rng) -> Vec<f32> {
+    let mut v = vec![0.0; len(0.75)];
+    let base = 2300.0 + 260.0 * k as f32 + r.range(-90.0, 90.0);
+    let (mut at, mut gap, mut amp) = (0.0, r.range(0.10, 0.17), 1.0);
+    for _ in 0..3 + r.below(3) {
+        for (h, a, d) in [(1.0, 1.0, 0.055), (2.71, 0.6, 0.035), (4.35, 0.35, 0.02)] {
+            ping(&mut v, at, base * h * r.range(0.985, 1.015), amp * a, d);
+        }
+        burst(&mut v, r, at, (6500.0, 5000.0), 1.0, amp * 0.7, 0.0004, 0.004, true);
+        at += gap;
+        gap *= 0.62;
+        amp *= 0.55;
+    }
+    room(&mut v, 0.25, 0.6);
+    finish(v, 0.7)
+}
+
+/// Two-stroke engine: firing pulses through resonant exhaust and body.
+fn engine(r: &mut Rng, secs: f32, hz: f32, rough: f32, load: f32) -> Vec<f32> {
+    let n = len(secs + 0.15);
+    let (mut a, mut b, mut c) = (Svf::default(), Svf::default(), Svf::default());
+    let (mut phase, mut jitter, mut kick) = (0.0f32, 1.0, 1.0);
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let t = i as f32 / SR;
+        phase += hz * jitter * (1.0 + 0.03 * (TAU * t / secs * 2.0).sin()) / SR;
+        if phase >= 1.0 {
+            phase -= 1.0;
+            jitter = 1.0 + r.s() * rough;
+            kick = 1.0 + r.s() * rough * 3.0;
+        }
+        let pop = (-phase * (9.0 - 4.0 * load)).exp() * kick;
+        let src = pop + r.s() * pop * 0.8;
+        let (l, _, _) = a.run(src, 420.0 + 900.0 * load, 1.6);
+        let (_, m, _) = b.run(src, 1250.0 + 700.0 * load, 3.5);
+        // chain teeth whirring
+        let chain = r.s() * (0.6 + 0.4 * (TAU * hz * 5.0 * t).sin());
+        let (_, s, _) = c.run(chain, 3300.0 + 900.0 * load, 2.0);
+        out.push(l + m * (0.35 + 0.5 * load) + s * (0.03 + 0.38 * load));
+    }
+    seamless(out, secs, 0.75)
+}
+
+fn gunshot(v: &mut [f32], r: &mut Rng, at: f32, amp: f32) {
+    burst(v, r, at, (7000.0, 500.0), 0.7, 1.6 * amp, 0.0004, 0.016, false);
+    burst(v, r, at, (900.0, 160.0), 0.9, 1.5 * amp, 0.001, 0.034, false);
+    ping(v, at, 120.0, 0.7 * amp, 0.022);
+    ping(v, at + 0.028, 2900.0, 0.10 * amp, 0.007); // bolt
+}
+
+fn noise_loop(r: &mut Rng, secs: f32, mut f: impl FnMut(f32, f32, &mut Rng) -> f32) -> Vec<f32> {
+    (0..len(secs + 0.3)).map(|i| { let n = r.s(); f(i as f32 / SR, n, r) }).collect()
+}
+
+/// Harmonic tone whose pitch and loudness follow functions of time.
+fn voice(out: &mut [f32], hz: impl Fn(f32) -> f32, amp: impl Fn(f32) -> f32, partials: &[f32]) {
+    let mut ph = 0.0f32;
+    for (i, o) in out.iter_mut().enumerate() {
+        let t = i as f32 / SR;
+        ph = (ph + hz(t) / SR).fract();
+        let tone: f32 = partials.iter().enumerate().map(|(k, a)| a * (TAU * ph * (k + 1) as f32).sin()).sum();
+        *o += tone * amp(t);
+    }
+}
+
+fn silly_sfx(sfx: &mut Vec<Vec<f32>>, r: &mut Rng) {
+    // anvil: heavy thud and a long clang
+    let mut v = vec![0.0; len(2.0)];
+    ping(&mut v, 0.0, 58.0, 1.4, 0.12);
+    burst(&mut v, r, 0.0, (3000.0, 200.0), 0.8, 1.3, 0.0008, 0.06, false);
+    for (h, a, d) in [(1.0, 0.6, 0.55), (1.51, 0.4, 0.42), (2.76, 0.45, 0.33), (4.07, 0.25, 0.22), (5.40, 0.2, 0.15), (8.2, 0.1, 0.07)] {
+        ping(&mut v, 0.0, 640.0 * h, a, d);
+        ping(&mut v, 0.0, 643.5 * h, a * 0.6, d);
+    }
+    room(&mut v, 0.4, 1.4);
+    sfx.push(finish(v, 0.95));
+    // cream pie: tin slap, then a wet flop
+    let mut v = vec![0.0; len(0.7)];
+    burst(&mut v, r, 0.0, (1500.0, 180.0), 1.4, 1.3, 0.002, 0.07, false);
+    ping(&mut v, 0.0, 1370.0, 0.18, 0.05);
+    ping(&mut v, 0.0, 2190.0, 0.10, 0.04);
+    for _ in 0..22 {
+        let (at, hz, a) = (0.03 + r.f() * 0.35, r.range(250.0, 1000.0), r.range(0.1, 0.4));
+        burst(&mut v, r, at, (hz * 1.6, hz), 4.0, a, 0.004, 0.02, true);
+    }
+    sfx.push(finish(v, 0.85));
+    // duck squeak: in, then out
+    let mut v = vec![0.0; len(0.42)];
+    let shape = |t: f32| if t < 0.13 { (t / 0.13 * PI).sin() } else if t < 0.18 { 0.0 } else { ((t - 0.18) / 0.22 * PI).sin().max(0.0) * 0.8 };
+    voice(&mut v, |t| if t < 0.15 { 900.0 + 5200.0 * t } else { 1750.0 - 2300.0 * (t - 0.18) }, shape, &[1.0, 0.7, 0.55, 0.3, 0.2]);
+    burst(&mut v, r, 0.0, (2500.0, 2500.0), 2.0, 0.25, 0.02, 0.05, true);
+    sfx.push(finish(v, 0.6));
+    // explosion
+    let mut v = vec![0.0; len(2.2)];
+    burst(&mut v, r, 0.0, (6000.0, 90.0), 0.7, 2.0, 0.0008, 0.20, false);
+    burst(&mut v, r, 0.0, (400.0, 60.0), 0.8, 2.2, 0.004, 0.42, false);
+    voice(&mut v, |t| 32.0 + 90.0 * (-t / 0.07).exp(), |t| 1.3 * env(t, 0.002, 0.28), &[1.0]);
+    for _ in 0..40 {
+        let (at, hz, a) = (0.15 + r.f() * 1.3, r.range(500.0, 4000.0), 0.3 * r.f() * r.f());
+        burst(&mut v, r, at, (hz, hz * 0.5), 1.5, a, 0.001, 0.02, true);
+    }
+    room(&mut v, 0.7, 2.0);
+    sfx.push(finish(v, 1.0));
+    // meow: a voiced glide through two moving formants
+    let mut raw = vec![0.0; len(0.75)];
+    voice(
+        &mut raw,
+        |t| 520.0 + 330.0 * (t / 0.62 * PI).sin().max(0.0) + 9.0 * (TAU * 6.0 * t).sin(),
+        |t| (t / 0.07).min(1.0) * ((0.72 - t) / 0.25).clamp(0.0, 1.0),
+        &[1.0, 0.8, 0.65, 0.5, 0.4, 0.3, 0.22, 0.16, 0.1],
+    );
+    let (mut f1, mut f2) = (Svf::default(), Svf::default());
+    let v = raw.iter().enumerate().map(|(i, x)| {
+        let open = (i as f32 / SR / 0.6 * PI).sin().max(0.0);
+        f1.run(*x, 480.0 + 620.0 * open, 4.0).1 + 0.8 * f2.run(*x, 2700.0 - 1300.0 * open, 5.0).1 + x * 0.12
+    });
+    sfx.push(finish(v.collect(), 0.7));
+    // claws on glass
+    let mut v = vec![0.0; len(0.36)];
+    for (hz, a) in [(2850.0, 0.35), (3420.0, 0.28), (4170.0, 0.2)] {
+        voice(&mut v, |t| hz * (1.0 - 0.35 * t) + 130.0 * (TAU * 47.0 * t).sin(), |t| a * env(t, 0.02, 0.1), &[1.0, 0.4]);
+    }
+    burst(&mut v, r, 0.0, (5200.0, 3000.0), 1.4, 0.9, 0.015, 0.09, true);
+    sfx.push(finish(v, 0.55));
+    // short circuit
+    let mut v = vec![0.0; len(0.38)];
+    let mut gate = 1.0;
+    for (i, o) in v.iter_mut().enumerate() {
+        if i % 260 == 0 {
+            gate = if r.f() < 0.62 { r.range(0.4, 1.0) } else { 0.0 };
+        }
+        let t = i as f32 / SR;
+        let buzz = if (t * 100.0).fract() < 0.32 { 1.0 } else { -0.35 };
+        *o = (r.s() * 0.8 + buzz * 0.6) * gate * (1.0 - t / 0.38);
+    }
+    burst(&mut v, r, 0.0, (9000.0, 6000.0), 0.9, 1.3, 0.0004, 0.01, true);
+    sfx.push(finish(v, 0.6));
+    // plunger pushed on
+    let mut v = vec![0.0; len(0.3)];
+    voice(&mut v, |t| 300.0 - 600.0 * t, |t| 0.9 * env(t, 0.004, 0.06), &[1.0, 0.3]);
+    burst(&mut v, r, 0.0, (900.0, 300.0), 2.0, 0.8, 0.003, 0.05, false);
+    sfx.push(finish(v, 0.75));
+    // plunger ripped off
+    let mut v = vec![0.0; len(0.5)];
+    voice(&mut v, |t| 170.0 + 5200.0 * t.min(0.09), |t| 1.2 * env(t, 0.003, 0.05), &[1.0, 0.4, 0.2]);
+    burst(&mut v, r, 0.05, (5000.0, 1200.0), 1.2, 1.0, 0.001, 0.05, true);
+    for _ in 0..8 {
+        let (at, hz) = (0.06 + r.f() * 0.2, r.range(1800.0, 5200.0));
+        ping(&mut v, at, hz, 0.15, 0.02);
+    }
+    sfx.push(finish(v, 0.9));
+    // black hole collapsing
+    let mut v = vec![0.0; len(1.0)];
+    voice(&mut v, |t| 60.0 + 900.0 * (t / 0.42).min(1.0).powi(3), |t| if t < 0.42 { 0.5 * t / 0.42 } else { 0.0 }, &[1.0, 0.5, 0.3]);
+    burst(&mut v, r, 0.42, (2500.0, 60.0), 0.8, 2.0, 0.001, 0.13, false);
+    ping(&mut v, 0.42, 42.0, 1.4, 0.12);
+    room(&mut v, 0.6, 1.8);
+    sfx.push(finish(v, 0.9));
+}
+
+fn silly_loops(loops: &mut Vec<Vec<f32>>, r: &mut Rng) {
+    // black hole: detuned drones and rushing air, all periodic over two seconds
+    let mut a = Svf::default();
+    let v = noise_loop(r, 2.0, |t, n, _| {
+        let drone: f32 = [41.0, 41.5, 61.5, 82.0, 123.5].iter().map(|h| (TAU * h * t).sin()).sum();
+        let sweep = 420.0 + 260.0 * (TAU * 1.0 * t).sin();
+        drone * 0.20 + a.run(n, sweep, 2.5).1 * 0.45 * (1.0 + 0.4 * (TAU * 3.0 * t).sin())
+    });
+    loops.push(seamless(v, 2.0, 0.8));
+    // magnet: picture tube hum
+    let v = noise_loop(r, 1.0, |t, n, _| {
+        let w = 1.0 + 0.3 * (TAU * 7.0 * t).sin();
+        w * ((TAU * 100.0 * t).sin() + 0.6 * (TAU * 200.0 * t).sin() + 0.35 * (TAU * 700.0 * t).sin()) * 0.3 + n * 0.03
+    });
+    loops.push(seamless(v, 1.0, 0.5));
+    // pouring: bubbles over a thin stream
+    let mut a = Svf::default();
+    let mut v = noise_loop(r, 2.0, |_, n, _| a.run(n, 1500.0, 0.8).1 * 0.12);
+    for _ in 0..70 {
+        let (at, hz, amp) = (r.f() * 2.25, r.range(380.0, 1150.0), r.range(0.08, 0.35));
+        let start = len(at);
+        let mut ph = 0.0;
+        for (i, o) in v.iter_mut().enumerate().skip(start).take(len(0.05)) {
+            let t = (i - start) as f32 / SR;
+            ph += TAU * hz * (1.0 + 7.0 * t) / SR;
+            *o += f32::sin(ph) * amp * env(t, 0.003, 0.012);
+        }
+    }
+    loops.push(seamless(v, 2.0, 0.5));
+    // ball rolling over broken glass
+    let (mut a, mut b) = (Svf::default(), Svf::default());
+    let mut v = noise_loop(r, 2.0, |t, n, _| a.run(n, 150.0, 1.2).0 * (1.0 + 0.4 * (TAU * 4.0 * t).sin()) + b.run(n, 700.0, 1.0).1 * 0.12);
+    for _ in 0..60 {
+        let (at, hz, amp) = (r.f() * 2.25, r.range(2500.0, 7000.0), 0.3 * r.f());
+        burst(&mut v, r, at, (hz, hz), 2.5, amp, 0.0005, 0.006, true);
+    }
+    loops.push(seamless(v, 2.0, 0.75));
+}
+
+impl Bank {
+    pub fn build() -> Self {
+        let mut r = Rng::new(2000);
+        let r = &mut r;
+        let mut sfx: Vec<Vec<f32>> = Vec::with_capacity(Sfx::COUNT);
+        for k in 0..8 {
+            sfx.push(smash(k, r));
+        }
+        for k in 0..9 {
+            sfx.push(shell(k, r));
+        }
+        // machine gun reverberation
+        let mut v = vec![0.0; len(1.3)];
+        gunshot(&mut v, r, 0.0, 1.0);
+        room(&mut v, 1.6, 2.4);
+        sfx.push(finish(v, 0.8));
+        // flame thrower: ignition, then the valve closing
+        let mut v = vec![0.0; len(0.55)];
+        burst(&mut v, r, 0.0, (300.0, 1500.0), 0.8, 1.0, 0.09, 0.14, false);
+        burst(&mut v, r, 0.03, (600.0, 2600.0), 1.2, 0.5, 0.05, 0.10, true);
+        ping(&mut v, 0.0, 3100.0, 0.10, 0.006);
+        ping(&mut v, 0.02, 70.0, 0.8, 0.09);
+        sfx.push(finish(v, 0.85));
+        let mut v = vec![0.0; len(0.7)];
+        burst(&mut v, r, 0.0, (1300.0, 150.0), 0.8, 1.0, 0.004, 0.13, false);
+        burst(&mut v, r, 0.0, (5200.0, 2600.0), 1.0, 0.28, 0.004, 0.11, true);
+        sfx.push(finish(v, 0.7));
+        // paint gun: a cork popping out of a tube
+        let mut v = vec![0.0; len(0.3)];
+        let mut ph = 0.0;
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            ph += TAU * (170.0 + 560.0 * (-t / 0.02).exp()) / SR;
+            *o += ph.sin() * env(t, 0.001, 0.045);
+        }
+        burst(&mut v, r, 0.0, (2600.0, 900.0), 1.0, 0.7, 0.001, 0.028, true);
+        sfx.push(finish(v, 0.85));
+        // splat
+        let mut v = vec![0.0; len(0.45)];
+        burst(&mut v, r, 0.0, (1900.0, 260.0), 1.8, 1.1, 0.002, 0.045, false);
+        for _ in 0..12 {
+            let (at, hz, a) = (0.01 + r.f() * 0.16, r.range(400.0, 1500.0), r.range(0.1, 0.45));
+            burst(&mut v, r, at, (hz * 1.7, hz), 5.0, a, 0.002, 0.012, true);
+        }
+        sfx.push(finish(v, 0.85));
+        // phaser: falling frequency-modulated tone
+        let mut v = vec![0.0; len(0.5)];
+        let (mut ph, mut fm) = (0.0, 0.0);
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let hz = 260.0 + 2100.0 * (-t / 0.11).exp();
+            fm += TAU * 61.0 / SR;
+            ph += TAU * hz * (1.0 + 0.10 * f32::sin(fm)) / SR;
+            let e = (t / 0.004).min(1.0) * (1.0 - t / 0.5).max(0.0).powf(1.3);
+            *o = (f32::sin(ph) + 0.5 * f32::sin(ph * 2.01) + 0.25 * f32::sin(ph * 3.02 + f32::sin(fm))) * e;
+        }
+        burst(&mut v, r, 0.0, (6000.0, 1500.0), 2.0, 0.35, 0.002, 0.12, true);
+        room(&mut v, 0.3, 1.0);
+        sfx.push(finish(v, 0.75));
+        // stamp: wood and rubber on a desk
+        let mut v = vec![0.0; len(0.4)];
+        ping(&mut v, 0.0, 105.0, 1.0, 0.045);
+        ping(&mut v, 0.0, 236.0, 0.5, 0.028);
+        ping(&mut v, 0.002, 610.0, 0.22, 0.014);
+        burst(&mut v, r, 0.0, (1700.0, 300.0), 0.8, 0.9, 0.0008, 0.016, false);
+        burst(&mut v, r, 0.11, (2600.0, 1400.0), 1.6, 0.14, 0.008, 0.02, true); // peeling off
+        room(&mut v, 0.25, 0.7);
+        sfx.push(finish(v, 0.95));
+        // termite put down
+        let mut v = vec![0.0; len(0.14)];
+        for i in 0..5 {
+            let hz = r.range(1500.0, 2600.0);
+            burst(&mut v, r, i as f32 * 0.018, (hz, hz), 5.0, 0.7, 0.0006, 0.004, true);
+        }
+        sfx.push(finish(v, 0.5));
+        // squish
+        let mut v = vec![0.0; len(0.42)];
+        burst(&mut v, r, 0.0, (3400.0, 2600.0), 2.0, 0.6, 0.0006, 0.007, true); // shell cracks
+        for i in 0..18 {
+            let at = 0.004 + i as f32 * 0.011 + r.f() * 0.008;
+            let hz = r.range(300.0, 1100.0);
+            burst(&mut v, r, at, (hz * 2.0, hz), 7.0, (1.0 - i as f32 / 20.0) * 0.7, 0.003, 0.011, true);
+        }
+        burst(&mut v, r, 0.0, (800.0, 150.0), 1.2, 0.8, 0.003, 0.05, false);
+        sfx.push(finish(v, 0.9));
+
+        silly_sfx(&mut sfx, r);
+
+        let mut loops = vec![engine(r, 1.6, 31.0, 0.10, 0.0), engine(r, 1.2, 118.0, 0.03, 1.0)];
+        // machine gun, 14 rounds per second like the simulation
+        let mut v = vec![0.0; len(1.0 + 0.2)];
+        for i in 0..17 {
+            let a = r.range(0.85, 1.0);
+            gunshot(&mut v, r, i as f32 / 14.0, a);
+        }
+        room(&mut v, 0.5, 1.2);
+        loops.push(seamless(v, 1.0, 0.85));
+        // flame jet
+        let (mut a, mut b) = (Svf::default(), Svf::default());
+        let v = noise_loop(r, 2.0, |t, n, _| {
+            let w = 1.0 + 0.25 * (TAU * 11.0 * t).sin() * (TAU * 1.5 * t).sin();
+            a.run(n, 520.0 * w, 0.8).0 * 1.2 * w + b.run(n, 2100.0 * w, 0.9).1 * 0.28
+        });
+        loops.push(seamless(v, 2.0, 0.7));
+        // burning: low roar with crackles
+        let mut a = Svf::default();
+        let mut v = noise_loop(r, 3.0, |t, n, _| a.run(n, 170.0 + 60.0 * (TAU * t * 2.0 / 3.0).sin(), 0.8).0 * 0.7);
+        for _ in 0..95 {
+            let (at, hz, amp) = (r.f() * 3.25, r.range(1200.0, 6000.0), r.f().powi(3) * 0.95 + 0.06);
+            let d = r.range(0.002, 0.009);
+            burst(&mut v, r, at, (hz, hz * 0.6), 1.5, amp, 0.0004, d, true);
+        }
+        loops.push(seamless(v, 3.0, 0.7));
+        // termites: nibbling
+        let mut v = vec![0.0; len(2.0 + 0.3)];
+        let mut at = 0.0;
+        while at < 2.2 {
+            let hz = r.range(1900.0, 3600.0);
+            let amp = r.range(0.35, 1.0);
+            burst(&mut v, r, at, (hz, hz * 0.7), 4.0, amp, 0.0008, 0.006, true);
+            burst(&mut v, r, at + 0.02, (hz * 0.6, hz * 0.4), 3.0, amp * 0.6, 0.002, 0.009, true);
+            at += if r.f() < 0.15 { r.range(0.14, 0.26) } else { r.range(0.045, 0.085) };
+        }
+        loops.push(seamless(v, 2.0, 0.6));
+        // pressure washer
+        let (mut a, mut b, mut c) = (Svf::default(), Svf::default(), Svf::default());
+        let v = noise_loop(r, 2.0, |t, n, r| {
+            let gurgle = 700.0 + 260.0 * (TAU * 3.5 * t).sin() * (TAU * 5.0 * t).cos() + 60.0 * r.s();
+            a.run(n, 4800.0, 0.8).1 * 0.5 + b.run(n, 1700.0, 0.7).0 * 0.35 + c.run(n, gurgle, 5.0).1 * 0.16
+        });
+        loops.push(seamless(v, 2.0, 0.6));
+        silly_loops(&mut loops, r);
+        Self { sfx, loops }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bank_is_complete_clean_and_seamless() {
+        let b = Bank::build();
+        assert_eq!(b.sfx.len(), Sfx::COUNT);
+        assert_eq!(b.loops.len(), Loop::COUNT);
+        for (i, v) in b.sfx.iter().chain(&b.loops).enumerate() {
+            assert!(v.iter().all(|x| x.is_finite() && x.abs() <= 1.0), "sound {i} clips");
+            let rms = (v.iter().map(|x| x * x).sum::<f32>() / v.len() as f32).sqrt();
+            assert!(rms > 0.01, "sound {i} is silent ({rms})");
+        }
+        for (i, v) in b.loops.iter().enumerate() {
+            let step = v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+            assert!((v[0] - v[v.len() - 1]).abs() <= step, "loop {i} clicks");
+        }
+    }
+}

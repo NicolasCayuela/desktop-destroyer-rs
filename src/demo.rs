@@ -1,0 +1,357 @@
+//! Headless tools: `--demo DIR` plays every tool on a synthetic desktop, `--wav DIR` writes the sounds.
+
+use crate::game::Game;
+use crate::gpu::{Gpu, Image};
+use crate::rng::Rng;
+use crate::sim::*;
+use crate::synth::{Bank, RATE};
+use crate::text::Fonts;
+use std::{fs, path::Path, time::Instant};
+
+const DT: f32 = 1.0 / 60.0;
+
+const NAMES: [&str; TOOLS] = ["hammer", "chainsaw", "machine-gun", "flame-thrower", "color-thrower", "phaser", "stamp", "termites", "washing",
+    "anvil", "cream-pie", "black-hole", "bomb-duck", "cat-paw", "magnet", "coffee", "plunger", "bowling",
+];
+
+pub fn save_png(path: &Path, img: &Image) -> Result<(), String> {
+    let f = fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut e = png::Encoder::new(std::io::BufWriter::new(f), img.w, img.h);
+    e.set_color(png::ColorType::Rgba);
+    e.set_depth(png::BitDepth::Eight);
+    e.write_header().and_then(|mut w| w.write_image_data(&img.px)).map_err(|e| e.to_string())
+}
+
+/// A made-up desktop, so that no real screen content ends up in the pictures.
+fn desktop(w: u32, h: u32) -> Image {
+    let mut img = Image { w, h, px: Vec::with_capacity((w * h * 4) as usize) };
+    for y in 0..h {
+        for x in 0..w {
+            let (fx, fy) = (x as f32 / w as f32, y as f32 / h as f32);
+            let hill = 0.68 + 0.07 * (fx * 5.0 + 0.6).sin() + 0.03 * (fx * 11.0).sin();
+            let c = if fy < hill {
+                let k = fy / hill;
+                [70.0 + 120.0 * k, 135.0 + 80.0 * k, 225.0 + 15.0 * k]
+            } else {
+                let k = (fy - hill) / (1.0 - hill);
+                [95.0 - 45.0 * k, 175.0 - 60.0 * k, 60.0 - 25.0 * k]
+            };
+            img.px.extend(c.map(|v| v as u8));
+            img.px.push(255);
+        }
+    }
+    let mut r = Rng::new(5);
+    let s = h as f32 / 1080.0;
+    let mut rect = |x: f32, y: f32, w: f32, h: f32, c| img.rect((x * s) as i32, (y * s) as i32, (w * s) as i32, (h * s) as i32, c);
+    for (x, y, w, h, bar, page) in [
+        (170.0, 90.0, 900.0, 640.0, [32, 90, 190], [247, 247, 240]),
+        (900.0, 330.0, 830.0, 560.0, [60, 60, 70], [28, 30, 38]),
+    ] {
+        rect(x - 3.0, y - 3.0, w + 6.0, h + 6.0, bar);
+        rect(x, y + 34.0, w, h - 34.0, page);
+        for (i, c) in [[230, 70, 60], [240, 190, 60], [70, 190, 90]].iter().enumerate() {
+            rect(x + w - 30.0 - 28.0 * i as f32, y + 8.0, 18.0, 18.0, *c);
+        }
+        let mut ly = y + 64.0;
+        while ly < y + h - 24.0 {
+            let mut lx = x + 28.0 + if page[0] < 100 { 26.0 * r.below(4) as f32 } else { 0.0 };
+            let end = x + w - r.range(40.0, 420.0);
+            while lx < end {
+                let ww = r.range(18.0, 90.0);
+                let ink = if page[0] < 100 { [[120, 190, 240], [230, 150, 90], [160, 210, 130], [200, 200, 210]][r.below(4)] } else { [70, 72, 80] };
+                rect(lx, ly, ww, 10.0, ink);
+                lx += ww + 10.0;
+            }
+            ly += 25.0;
+        }
+    }
+    for i in 0..6 {
+        let c = [[240, 200, 80], [90, 170, 240], [230, 100, 90], [120, 200, 120], [200, 200, 210], [180, 120, 220]][i];
+        rect(44.0, 60.0 + 120.0 * i as f32, 62.0, 62.0, c);
+        rect(36.0, 130.0 + 120.0 * i as f32, 78.0, 9.0, [245, 245, 245]);
+    }
+    rect(0.0, 1036.0, 4000.0, 44.0, [28, 72, 170]);
+    rect(0.0, 1036.0, 130.0, 44.0, [60, 150, 60]);
+    img
+}
+
+struct Stage {
+    gpu: Gpu,
+    game: Game,
+    size: (u32, u32),
+}
+
+impl Stage {
+    fn run(&mut self, secs: f32, left: bool, path: impl Fn(f32) -> [f32; 2]) {
+        let n = (secs / DT).ceil() as usize;
+        for i in 0..n {
+            let p = path(i as f32 / n as f32);
+            self.game.input = Input { mouse: [p[0] * self.size.0 as f32, p[1] * self.size.1 as f32], left };
+            self.game.step(DT);
+            if i + 1 < n {
+                let mut f = self.game.frame(DT);
+                f.tools.clear();
+                f.held = None;
+                self.gpu.render_blind(self.size, &f);
+            }
+        }
+    }
+    fn click(&mut self, at: [f32; 2]) {
+        self.run(DT, false, |_| at);
+        self.run(0.12, true, |_| at);
+    }
+    fn shot(&mut self) -> Image {
+        let f = self.game.frame(DT);
+        self.gpu.render_image(self.size, &f)
+    }
+}
+
+/// `only` limits the run to some tools (or `mayhem`, the final scene); empty means everything.
+pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let size = (1920, 1080);
+    let fonts = Fonts::load()?;
+    let instance = crate::gpu::instance();
+    let mut gpu = Gpu::new(&instance, None, |_| wgpu::TextureFormat::Rgba8Unorm, &fonts.stamps(), Some(4), true)?;
+    println!("GPU: {}", gpu.adapter_name);
+
+    let title = (750, 600);
+    gpu.set_panel(&fonts.intro(title.0, title.1));
+    gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
+    save_png(&dir.join("title.png"), &gpu.render_image(title, &crate::title_frame(title, 0.0)))?;
+
+    let img = desktop(size.0, size.1);
+    gpu.set_panel(&fonts.menu(Game::cell_size(size.0, size.1)));
+    gpu.set_desktop(&img);
+    let mut s = Stage { gpu, game: Game::new(&img, 11), size };
+    save_png(&dir.join("clean.png"), &{
+        let mut f = s.game.frame(DT);
+        f.held = None;
+        s.gpu.render_image(size, &f)
+    })?;
+
+    for (tool, name) in NAMES.iter().enumerate().filter(|(_, n)| only.is_empty() || only.contains(n)) {
+        s.gpu.set_desktop(&img);
+        s.game = Game::new(&img, 11 + tool as u32);
+        if tool == WASH {
+            s.game.select(FLAME);
+            s.run(DT, false, |_| [0.3, 0.4]);
+            s.run(1.6, true, |t| [0.25 + 0.4 * t, 0.42]);
+            s.game.select(HAMMER);
+            for i in 0..5 {
+                s.click([0.3 + 0.08 * i as f32, 0.6]);
+            }
+            s.run(3.0, false, |_| [0.5, 0.5]);
+        }
+        s.game.select(tool);
+        match tool {
+            HAMMER => {
+                for p in [[0.25, 0.3], [0.42, 0.55], [0.68, 0.5], [0.5, 0.33]] {
+                    s.click(p);
+                    s.run(0.1, false, |_| p);
+                }
+                s.click([0.5, 0.6]);
+            }
+            CHAINSAW => {
+                s.run(DT, false, |_| [0.2, 0.3]);
+                s.run(1.4, true, |t| [0.2 + 0.38 * t, 0.42 + 0.13 * (t * 9.0).sin()]);
+            }
+            MACHINE_GUN => {
+                s.run(DT, false, |_| [0.2, 0.3]);
+                s.run(2.0, true, |t| [0.2 + 0.35 * t, 0.35 + 0.12 * (t * 7.0).sin()]);
+            }
+            FLAME => {
+                s.run(DT, false, |_| [0.2, 0.3]);
+                s.run(2.6, true, |t| [0.22 + 0.26 * t, 0.36 + 0.1 * (t * 6.0).sin()]);
+            }
+            COLOR => {
+                s.run(DT, false, |_| [0.2, 0.3]);
+                s.run(4.8, true, |t| [0.25 + 0.3 * t, 0.42 + 0.18 * (t * 12.0).sin()]);
+            }
+            PHASER => {
+                for i in 0..6 {
+                    let p = [0.25 + 0.055 * i as f32, 0.35 + 0.06 * (i % 3) as f32];
+                    s.click(p);
+                    s.run(if i == 5 { 0.05 } else { 0.4 }, false, |_| p);
+                }
+            }
+            STAMP => {
+                for i in 0..14 {
+                    s.click([0.17 + 0.105 * (i % 7) as f32, 0.34 + 0.24 * (i / 7) as f32]);
+                }
+                s.run(0.5, false, |_| [0.86, 0.6]);
+            }
+            TERMITE => {
+                for i in 0..14 {
+                    s.click([0.3 + 0.03 * i as f32, 0.4 + 0.03 * (i % 5) as f32]);
+                }
+                s.run(6.0, false, |_| [0.62, 0.62]);
+                s.game.select(HAMMER);
+                for t in s.game.sim.termite_positions().into_iter().take(3) {
+                    s.click([t[0] / size.0 as f32, t[1] / size.1 as f32]);
+                }
+                s.game.select(TERMITE);
+                s.run(0.6, false, |_| [0.62, 0.62]);
+            }
+            ANVIL => {
+                s.click([0.3, 0.4]);
+                s.run(1.2, false, |_| [0.6, 0.55]);
+                s.click([0.62, 0.55]);
+                s.run(0.12, false, |_| [0.62, 0.55]);
+            }
+            PIE => {
+                for p in [[0.25, 0.35], [0.4, 0.55], [0.7, 0.5]] {
+                    s.click(p);
+                    s.run(0.85, false, |_| p);
+                }
+                s.run(0.3, false, |_| [0.52, 0.35]);
+            }
+            BLACK_HOLE => {
+                s.run(DT, false, |_| [0.25, 0.4]);
+                s.run(1.2, true, |_| [0.25, 0.4]);
+                s.run(1.0, false, |_| [0.55, 0.5]);
+                s.run(1.8, true, |_| [0.55, 0.5]);
+            }
+            DUCK => {
+                s.click([0.28, 0.4]);
+                s.run(1.7, false, |_| [0.5, 0.5]);
+                s.click([0.62, 0.45]);
+                s.run(0.9, false, |_| [0.62, 0.45]);
+                s.click([0.42, 0.6]);
+                s.run(0.62, false, |_| [0.8, 0.3]);
+            }
+            PAW => {
+                for p in [[0.25, 0.3], [0.35, 0.5], [0.62, 0.5]] {
+                    s.click(p);
+                    s.run(0.6, false, |_| p);
+                }
+                s.click([0.5, 0.45]);
+            }
+            MAGNET => {
+                s.run(DT, false, |_| [0.25, 0.4]);
+                s.run(2.0, true, |t| [0.25 + 0.3 * t, 0.42 + 0.1 * (t * 6.0).sin()]);
+            }
+            COFFEE => {
+                s.run(DT, false, |_| [0.3, 0.3]);
+                s.run(3.6, true, |t| [0.25 + 0.3 * t, 0.36]);
+            }
+            PLUNGER => {
+                for p in [[0.25, 0.35], [0.42, 0.55], [0.7, 0.5]] {
+                    s.click(p);
+                    s.run(0.35, false, |_| p);
+                }
+                s.click([0.55, 0.35]);
+            }
+            BOWLING => {
+                s.run(DT, false, |_| [0.2, 0.3]);
+                s.run(0.1, false, |t| [0.2 + 0.15 * t, 0.3 + 0.1 * t]);
+                s.run(0.1, true, |t| [0.36 + 0.1 * t, 0.41 + 0.05 * t]);
+                s.run(2.3, false, |_| [0.75, 0.35]);
+            }
+            _ => {
+                s.run(DT, false, |_| [0.3, 0.35]);
+                s.run(1.2, true, |t| [0.28 + 0.2 * t, 0.42 + 0.1 * (t * 10.0).sin()]);
+            }
+        }
+        save_png(&dir.join(format!("{}-{name}.png", tool + 1)), &s.shot())?;
+        println!("{name}");
+    }
+
+    if !only.is_empty() && !only.contains(&"mayhem") {
+        return Ok(());
+    }
+    // everything together, then the menu on top
+    s.gpu.set_desktop(&img);
+    s.game = Game::new(&img, 77);
+    for (tool, y) in [(COLOR, 0.2), (MACHINE_GUN, 0.8), (HAMMER, 0.55), (FLAME, 0.35)] {
+        s.game.select(tool);
+        s.run(DT, false, |_| [0.1, y]);
+        if tool == HAMMER {
+            for i in 0..4 {
+                s.click([0.6 + 0.08 * i as f32, y]);
+            }
+        } else {
+            s.run(2.4, true, |t| [0.15 + 0.5 * t, y + 0.05 * (t * 9.0).sin()]);
+        }
+    }
+    save_png(&dir.join("mayhem.png"), &s.shot())?;
+    s.game.menu_open = true;
+    s.run(DT, false, |_| [0.42, 0.46]);
+    save_png(&dir.join("menu.png"), &s.shot())?;
+
+    Ok(())
+}
+
+/// Average cost of a frame with each tool in full action, without vertical sync.
+pub fn bench(only: &[&str]) -> Result<(), String> {
+    let size = (1920, 1080);
+    let fonts = Fonts::load()?;
+    let instance = crate::gpu::instance();
+    let mut gpu = Gpu::new(&instance, None, |_| wgpu::TextureFormat::Rgba8Unorm, &fonts.stamps(), None, true)?;
+    println!("{} at {}x{}", gpu.adapter_name, size.0, size.1);
+    let img = desktop(size.0, size.1);
+    for (tool, name) in NAMES.iter().enumerate().filter(|(_, n)| only.is_empty() || only.contains(n)) {
+        let compile = gpu.compile(tool);
+        gpu.set_desktop(&img);
+        let mut g = Game::new(&img, 5);
+        g.select(tool);
+        let (mut cpu, mut total) = (vec![], vec![]);
+        for i in 0..240 {
+            let t = i as f32 / 240.0;
+            g.input = Input { mouse: [500.0 + 700.0 * t, 450.0 + 150.0 * (t * 12.0).sin()], left: i % 60 != 0 };
+            let start = Instant::now();
+            g.step(1.0 / 120.0);
+            let f = g.frame(1.0 / 120.0);
+            cpu.push(start.elapsed().as_secs_f32() * 1000.0);
+            gpu.render_blind(size, &f);
+            total.push(start.elapsed().as_secs_f32() * 1000.0);
+        }
+        // skip the warm-up; the median ignores hiccups from other programs
+        let stat = |v: &[f32], q: f32| {
+            let mut v = v[60..].to_vec();
+            v.sort_by(f32::total_cmp);
+            v[(v.len() as f32 * q) as usize]
+        };
+        let (m, p90) = (stat(&total, 0.5), stat(&total, 0.9));
+        println!("{name:18} median {m:5.2} ms = {:4.0} fps   90% under {p90:5.2} ms   simulation {:.3} ms   shader {compile:.2} s", 1000.0 / m, stat(&cpu, 0.5));
+    }
+    Ok(())
+}
+
+pub fn wav(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let b = Bank::build();
+    let write = |name: String, v: &[f32]| {
+        let n = v.len() as u32 * 2;
+        let mut o = Vec::with_capacity(44 + n as usize);
+        o.extend(b"RIFF");
+        o.extend((36 + n).to_le_bytes());
+        o.extend(b"WAVEfmt ");
+        o.extend(16u32.to_le_bytes());
+        o.extend(1u16.to_le_bytes());
+        o.extend(1u16.to_le_bytes());
+        o.extend((RATE as u32).to_le_bytes());
+        o.extend((RATE as u32 * 2).to_le_bytes());
+        o.extend(2u16.to_le_bytes());
+        o.extend(16u16.to_le_bytes());
+        o.extend(b"data");
+        o.extend(n.to_le_bytes());
+        o.extend(v.iter().flat_map(|x| ((x * 32767.0) as i16).to_le_bytes()));
+        fs::write(dir.join(name), o).map_err(|e| e.to_string())
+    };
+    const ONE: [&str; 19] = ["gun-tail", "flame-begin", "flame-end", "paint-shot", "paint-splat", "phaser", "stamp", "termite-drop", "termite-squish",
+        "anvil", "pie", "squeak", "boom", "meow", "scratch", "zap", "plunger-stick", "plunger-pop", "collapse",
+    ];
+    for (i, v) in b.sfx.iter().enumerate() {
+        let name = match i {
+            0..8 => format!("smash-{}.wav", i + 1),
+            8..17 => format!("shell-{}.wav", i - 7),
+            _ => format!("{}.wav", ONE[i - 17]),
+        };
+        write(name, v)?;
+    }
+    for (n, v) in ["saw-idle", "saw-cutting", "machine-gun", "flame", "fire", "termites", "washing", "black-hole", "magnet", "pouring", "rolling"].iter().zip(&b.loops) {
+        write(format!("loop-{n}.wav"), &v.repeat(2))?;
+    }
+    Ok(())
+}
