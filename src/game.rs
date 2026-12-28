@@ -12,12 +12,12 @@ pub const PER_TAB: usize = 20;
 
 pub const TAB_NAMES: [&str; TABS] = ["F1 Classics", "F2 Everyday & Chaos", "F3 Weapons & Sci-Fi", "F4 Pop Culture"];
 
-/// All 78 selectable tools (slot 39 = 3D bowling pin prop; slot 60 removed), with all 18 originals first.
+/// All 80 selectable tools (slot 39 = 3D bowling pin prop; slot 60 = zombie horde prop), 4 full tabs of 20.
 pub const TAB_TOOLS: [&[usize]; TABS] = [
     &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
     &[20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40],
-    &[41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59],
-    &[61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79],
+    &[41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 80, 81],
+    &[59, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79],
 ];
 
 pub fn next_tool(current: usize, forward: bool) -> usize {
@@ -399,6 +399,8 @@ pub fn icon(tool: usize, at: [f32; 2], cell: f32, time: f32) -> Inst {
         [0.1, 0.0, 3.2],   // 77 Sonic
         [0.0, 0.0, 2.5],   // 78 Pac-Man
         [0.0, 0.0, 2.8],   // 79 Tetromino
+        [-0.2, 0.0, 3.2],  // 80 Tortoise
+        [-0.1, 0.0, 2.8],  // 81 Snail
     ];
     let [cx, cy, extent] = VIEW[tool];
     let s = cell * 2.35 / extent;

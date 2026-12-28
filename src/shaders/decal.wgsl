@@ -492,6 +492,44 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
             o.col = vec4f(mix(v.c.rgb, vec3f(1.0, 0.85, 1.0), core * 0.8), tip * 0.96);
             o.surf = vec4f(0.22 * tip, 0.95, tip * 1.25, tip);
         }
+        case 26: { // Dandelion weed & grass tuft (v.c.a = 0 lush full bloom -> 1 munched stubs)
+            let eaten = clamp(v.c.a, 0.0, 1.0);
+            let ang = atan2(v.uv.y, v.uv.x);
+            // Jagged radial dandelion leaf rosette
+            let leaf_wave = 0.5 + 0.5 * sin(ang * 7.0 + seed * 6.28);
+            let tooth = 0.5 + 0.5 * sin(r * 24.0 + ang * 3.0);
+            let max_r = mix(0.92, 0.36, eaten) * (0.48 + 0.46 * pow(leaf_wave, 1.4) + 0.08 * tooth);
+            let leaf = smoothstep(max_r + 0.04, max_r - 0.04, r);
+            let vein = smoothstep(0.08, 0.01, abs(sin(ang * 3.5 + seed * 3.14))) * smoothstep(0.85, 0.15, r);
+            var col = mix(vec3f(0.12, 0.44, 0.09), vec3f(0.32, 0.66, 0.14), 0.45 + 0.55 * leaf_wave);
+            col = mix(col, vec3f(0.48, 0.78, 0.22), vein * 0.45);
+            var a = leaf * 0.96;
+            // Sunny yellow fluffy dandelion flower heads (disappear once munched by the tortoise!)
+            if (eaten < 0.5) {
+                let f1 = length(v.uv - vec2f(0.16, -0.14));
+                let f2 = length(v.uv - vec2f(-0.24, 0.18));
+                let p1 = 0.26 + 0.055 * sin(atan2(v.uv.y + 0.14, v.uv.x - 0.16) * 16.0);
+                let p2 = 0.19 + 0.042 * sin(atan2(v.uv.y - 0.18, v.uv.x + 0.24) * 14.0);
+                let fl1 = smoothstep(p1 + 0.03, p1 - 0.02, f1);
+                let fl2 = smoothstep(p2 + 0.03, p2 - 0.02, f2);
+                let fl = max(fl1, fl2);
+                let ctr = max(smoothstep(0.11, 0.04, f1), smoothstep(0.08, 0.03, f2));
+                let fcol = mix(vec3f(1.0, 0.86, 0.08), vec3f(0.96, 0.56, 0.04), ctr * 0.75);
+                col = mix(col, fcol, fl);
+                a = max(a, fl * 0.99);
+            }
+            o.col = vec4f(col, a);
+            o.surf = vec4f(0.16 * a, 0.55, 0.0, a);
+        }
+        case 27: { // Glistening iridescent snail slime trail
+            let wob = 0.10 * sin(v.uv.x * 7.0 + seed * 12.0);
+            let ribbon = smoothstep(0.62, 0.12, abs(v.uv.y + wob)) * smoothstep(1.0, 0.65, abs(v.uv.x));
+            let edge_glint = smoothstep(0.58, 0.34, abs(v.uv.y + wob)) * smoothstep(0.12, 0.36, abs(v.uv.y + wob));
+            let iri = 0.5 + 0.5 * sin(vec3f(0.0, 2.1, 4.2) + v.uv.x * 5.0 + seed * 8.0);
+            let col = mix(vec3f(0.84, 0.92, 0.96), 0.72 + 0.28 * iri, 0.45 + 0.35 * edge_glint);
+            o.col = vec4f(col, ribbon * 0.34);
+            o.surf = vec4f(0.04 * ribbon, 0.98, 0.0, ribbon * 0.85);
+        }
         default: {}
     }
     return o;

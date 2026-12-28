@@ -92,7 +92,9 @@ pub const SUPER_SHEEP: usize = 76;
 pub const SONIC: usize = 77;
 pub const PAC_MAN: usize = 78;
 pub const TETROMINO: usize = 79;
-pub const TOOLS: usize = 80;
+pub const TORTOISE: usize = 80;
+pub const SNAIL: usize = 81;
+pub const TOOLS: usize = 82;
 
 /// A tool and where to draw it.
 pub type Placed = (usize, Inst);
@@ -181,6 +183,8 @@ pub const TOOL_RECT: [[f32; 4]; TOOLS] = [
     [-1.8, -2.6, 2.6, 2.2],   // 77 Sonic
     [-1.6, -2.2, 2.2, 1.8],   // 78 Pac-Man
     [-1.8, -2.2, 2.4, 1.8],   // 79 Tetromino
+    [-2.2, -2.0, 2.4, 2.0],   // 80 Tortoise
+    [-2.0, -2.0, 2.2, 2.0],   // 81 Snail
 ];
 
 const PAINTS: [[f32; 3]; 8] = [
@@ -249,6 +253,16 @@ enum PropKind {
     Rover(usize),
     /// Shambling zombie attracted to Monkey Bombs (blasted when the Monkey explodes).
     Zombie,
+    /// Tortoise that seeks and chomps dandelion weeds & grass tufts.
+    Tortoise { chomp: f32 },
+    /// Garden snail that glides leaving iridescent slime trails and retracts when startled.
+    Snail { retract: f32 },
+}
+#[derive(Clone, Copy)]
+struct Dandelion {
+    pos: [f32; 2],
+    size: f32,
+    rot: f32,
 }
 #[derive(Clone, Copy)]
 struct Prop {
@@ -320,6 +334,8 @@ pub struct Sim {
     portals: [Option<[f32; 2]>; 2],
     /// Stacked Tetris column heights (in cells of 0.9 * u).
     tetris_heights: Vec<u16>,
+    /// Active dandelion & grass tufts waiting to be munched by tortoises or nibbled by snails.
+    dandelions: Vec<Dandelion>,
     /// Outputs, drained by the host every frame.
     pub decals: Vec<Inst>,
     pub sfx: Vec<(Sfx, f32, f32)>,
@@ -383,6 +399,7 @@ impl Sim {
             shake: 0.0,
             portals: [None, None],
             tetris_heights: vec![0; ((w as f32) / (0.9 * 32.0 * (h as f32 / 1000.0).max(1.0))).ceil() as usize + 6],
+            dandelions: Vec::new(),
             decals: Vec::new(),
             sfx: Vec::new(),
             loops: [(0.0, 0.0); Loop::COUNT],
@@ -1023,6 +1040,133 @@ impl Sim {
                         p.roll[1] += dt * 6.0;
                     }
                     gone = target.is_none() || p.age > 6.0;
+                }
+                PropKind::Tortoise { ref mut chomp } => {
+                    // Find the nearest uneaten dandelion tuft to lumber over and chomp!
+                    let nearest = self
+                        .dandelions
+                        .iter()
+                        .enumerate()
+                        .min_by(|(_, a), (_, b)| {
+                            let da = (a.pos[0] - p.pos[0]).hypot(a.pos[1] - p.pos[1]);
+                            let db = (b.pos[0] - p.pos[0]).hypot(b.pos[1] - p.pos[1]);
+                            da.total_cmp(&db)
+                        })
+                        .map(|(idx, d)| (idx, *d));
+                    if let Some((d_idx, d)) = nearest {
+                        let (dx, dy) = (d.pos[0] - p.pos[0], d.pos[1] - p.pos[1]);
+                        let dist = dx.hypot(dy).max(0.01);
+                        if dist > 1.25 * u {
+                            *chomp = (*chomp - dt * 3.0).max(0.0);
+                            let spd = 1.85 * u;
+                            p.pos[0] += dx / dist * spd * dt;
+                            p.pos[1] += dy / dist * spd * dt;
+                            p.vel = [dx / dist * 1.85, dy / dist * 1.85];
+                        } else {
+                            // Chomping the dandelion!
+                            *chomp = (*chomp + dt * 2.5).min(1.0);
+                            let prev = (p.roll[0] * 3.2) as u32;
+                            p.roll[0] += dt;
+                            let now = (p.roll[0] * 3.2) as u32;
+                            if now > prev {
+                                self.play(Sfx::TortoiseChomp, 0.72, d.pos[0]);
+                                for k in 0..5 {
+                                    let life = self.rng.range(0.28, 0.55);
+                                    let bsz = self.rng.range(0.09, 0.17);
+                                    let mut bit = self.spawn(Kind::Splinter, [d.pos[0], d.pos[1], 0.35], life, bsz);
+                                    let a = self.rng.f() * TAU;
+                                    let s = self.rng.range(2.0, 6.5);
+                                    bit.vel = [a.cos() * s, a.sin() * s - 2.5, self.rng.range(2.0, 5.0)];
+                                    bit.gravity = 18.0;
+                                    bit.color = if k % 2 == 0 { [1.0, 0.86, 0.08, 1.0] } else { [0.24, 0.62, 0.14, 1.0] };
+                                    self.push(bit);
+                                }
+                            }
+                            if p.roll[0] >= 1.15 {
+                                // Finished eating this dandelion: replace with munched stubs!
+                                self.mark(26, d.pos[0], d.pos[1], [d.size, d.size], d.rot, [0.22, 0.52, 0.12, 1.0]);
+                                self.dandelions.remove(d_idx);
+                                p.roll[0] = 0.0;
+                                *chomp = 0.0;
+                            }
+                        }
+                    } else {
+                        // Peaceful wandering when all dandelions are eaten
+                        *chomp = (*chomp - dt * 3.0).max(0.0);
+                        p.pos[0] += p.vel[0] * u * dt;
+                        p.pos[1] += p.vel[1] * u * dt;
+                        if self.rng.f() < dt * 0.6 {
+                            let da = self.rng.s() * 1.1;
+                            let (s, c) = da.sin_cos();
+                            p.vel = [p.vel[0] * c - p.vel[1] * s, p.vel[0] * s + p.vel[1] * c];
+                        }
+                    }
+                    // Gentle screen-edge bounce
+                    let m = 1.2 * u;
+                    if p.pos[0] < m || p.pos[0] > self.w - m { p.vel[0] = -p.vel[0]; p.pos[0] = p.pos[0].clamp(m, self.w - m); }
+                    if p.pos[1] < m || p.pos[1] > self.h - m { p.vel[1] = -p.vel[1]; p.pos[1] = p.pos[1].clamp(m, self.h - m); }
+                    // Startle any snail bumped by the tortoise!
+                    for (j, other) in self.props.iter_mut().enumerate() {
+                        if j != i
+                            && let PropKind::Snail { retract } = &mut other.kind
+                            && (other.pos[0] - p.pos[0]).hypot(other.pos[1] - p.pos[1]) < 1.55 * u
+                            && *retract < 0.2
+                        {
+                            *retract = 1.0;
+                            other.roll[0] = 2.4;
+                        }
+                    }
+                    gone = p.age > 38.0;
+                }
+                PropKind::Snail { ref mut retract } => {
+                    // Startle into shell if an explosion happens nearby!
+                    if self.blast.1 > 0.5 && (self.blast.0[0] - p.pos[0]).hypot(self.blast.0[1] - p.pos[1]) < 14.0 * u && *retract < 0.5 {
+                        *retract = 1.0;
+                        p.roll[0] = 2.6;
+                    }
+                    if *retract > 0.01 {
+                        if p.roll[0] > 0.0 {
+                            p.roll[0] -= dt;
+                        } else {
+                            *retract = (*retract - dt * 1.1).max(0.0);
+                        }
+                    } else {
+                        // Gently steer toward nearby dandelions if any, else wander smoothly
+                        if let Some(d) = self.dandelions.iter().find(|d| (d.pos[0] - p.pos[0]).hypot(d.pos[1] - p.pos[1]) < 8.0 * u) {
+                            let (dx, dy) = (d.pos[0] - p.pos[0], d.pos[1] - p.pos[1]);
+                            let dist = dx.hypot(dy).max(1.0);
+                            if dist > 0.9 * u {
+                                let tgt = [dx / dist * 0.92, dy / dist * 0.92];
+                                p.vel[0] += (tgt[0] - p.vel[0]) * (dt * 1.5).min(1.0);
+                                p.vel[1] += (tgt[1] - p.vel[1]) * (dt * 1.5).min(1.0);
+                            } else if self.rng.f() < dt * 1.8 {
+                                // Cute tiny leaf nibble crumbs!
+                                let mut bit = self.spawn(Kind::Splinter, [d.pos[0], d.pos[1], 0.2], 0.35, 0.08);
+                                bit.vel = [self.rng.s() * 2.0, self.rng.s() * 2.0, 2.0];
+                                bit.gravity = 14.0;
+                                bit.color = [0.28, 0.68, 0.16, 1.0];
+                                self.push(bit);
+                            }
+                        } else if self.rng.f() < dt * 0.75 {
+                            let da = self.rng.s() * 0.9;
+                            let (s, c) = da.sin_cos();
+                            p.vel = [p.vel[0] * c - p.vel[1] * s, p.vel[0] * s + p.vel[1] * c];
+                        }
+                        let spd = p.vel[0].hypot(p.vel[1]);
+                        p.pos[0] += p.vel[0] * u * dt;
+                        p.pos[1] += p.vel[1] * u * dt;
+                        p.travelled += spd * dt;
+                        // Leave a glistening iridescent snail slime trail!
+                        if p.travelled > 0.28 {
+                            p.travelled = 0.0;
+                            let ang = p.vel[1].atan2(p.vel[0]);
+                            self.mark(27, p.pos[0], p.pos[1], [0.68, 0.34], ang, [0.85, 0.94, 0.98, 1.0]);
+                        }
+                        let m = 1.0 * u;
+                        if p.pos[0] < m || p.pos[0] > self.w - m { p.vel[0] = -p.vel[0]; p.pos[0] = p.pos[0].clamp(m, self.w - m); }
+                        if p.pos[1] < m || p.pos[1] > self.h - m { p.vel[1] = -p.vel[1]; p.pos[1] = p.pos[1].clamp(m, self.h - m); }
+                    }
+                    gone = p.age > 42.0;
                 }
                 PropKind::Pin { knocked } => {
                     if knocked {
@@ -2157,6 +2301,8 @@ impl Sim {
                     let wy = ly + (y - ly) * k;
                     self.mark(10, wx, wy, [s, s], a, [0.0; 4]);
                     self.tint(wx, wy, 1.1, None, 1.0);
+                    self.dandelions.retain(|d| (d.pos[0] - wx).hypot(d.pos[1] - wy) > 2.2 * u);
+                    self.props.retain(|p| !matches!(p.kind, PropKind::Tortoise { .. } | PropKind::Snail { .. }) || (p.pos[0] - wx).hypot(p.pos[1] - wy) > 2.4 * u);
                     // Washing clears stacked Tetris heights in the washed columns
                     let cell = 0.9 * u;
                     let col = (wx / cell) as isize;
@@ -2779,6 +2925,71 @@ impl Sim {
                     self.sparks(x + a.cos() * len * u, y + a.sin() * len * u, 10, 18.0, [0.2, 1.0, 0.3, 1.0]);
                 }
             }
+            TORTOISE if click => {
+                // Sprout 4 fresh dandelion weeds & grass tufts around the cursor for tortoises to feast on!
+                self.play(Sfx::LeafRustle, 0.85, x);
+                for _ in 0..4 {
+                    if self.dandelions.len() >= 60 {
+                        break;
+                    }
+                    let a = self.rng.f() * TAU;
+                    let r = self.rng.range(1.6, 6.8) * u;
+                    let dx = (x + a.cos() * r).clamp(1.2 * u, self.w - 1.2 * u);
+                    let dy = (y + a.sin() * r).clamp(1.2 * u, self.h - 1.2 * u);
+                    let sz = self.rng.range(1.05, 1.55);
+                    let rot = self.rng.f() * TAU;
+                    self.mark(26, dx, dy, [sz, sz], rot, [0.26, 0.62, 0.14, 0.0]);
+                    self.dandelions.push(Dandelion { pos: [dx, dy], size: sz, rot });
+                    for k in 0..3 {
+                        let life = self.rng.range(0.25, 0.48);
+                        let mut p = self.spawn(Kind::Splinter, [dx, dy, 0.25], life, 0.10);
+                        p.vel = [self.rng.s() * 3.0, -self.rng.range(1.5, 4.0), 3.0];
+                        p.gravity = 14.0;
+                        p.color = if k == 0 { [1.0, 0.86, 0.08, 1.0] } else { [0.26, 0.64, 0.14, 1.0] };
+                        self.push(p);
+                    }
+                }
+                let tortoises = self.props.iter().filter(|p| matches!(p.kind, PropKind::Tortoise { .. })).count();
+                if tortoises < 6 {
+                    let a = self.rng.f() * TAU;
+                    self.props.push(Prop {
+                        kind: PropKind::Tortoise { chomp: 0.0 },
+                        pos: [x, y],
+                        vel: [a.cos() * 1.6, a.sin() * 1.6],
+                        age: 0.0,
+                        roll: [0.0, self.rng.f() * 10.0],
+                        travelled: 0.0,
+                    });
+                }
+            }
+            SNAIL if click => {
+                // Clicking on an existing snail startles it into its shell; otherwise spawns a gliding garden snail!
+                let mut startled = false;
+                for p in &mut self.props {
+                    if let PropKind::Snail { retract } = &mut p.kind
+                        && (p.pos[0] - x).hypot(p.pos[1] - y) < 1.8 * u
+                    {
+                        *retract = 1.0;
+                        p.roll[0] = 2.6;
+                        startled = true;
+                    }
+                }
+                self.play(Sfx::SnailRetract, 0.85, x);
+                if !startled {
+                    let snails = self.props.iter().filter(|p| matches!(p.kind, PropKind::Snail { .. })).count();
+                    if snails < 14 {
+                        let a = self.rng.f() * TAU;
+                        self.props.push(Prop {
+                            kind: PropKind::Snail { retract: 0.0 },
+                            pos: [x, y],
+                            vel: [a.cos() * 0.9, a.sin() * 0.9],
+                            age: 0.0,
+                            roll: [0.0, self.rng.f() * 10.0],
+                            travelled: 0.0,
+                        });
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -2943,6 +3154,12 @@ impl Sim {
                 PropKind::Zombie => {
                     // Use pure skeletal Walk animation without extra cartoon lift/waddle distortion
                     make(ZOMBIE, p.pos, [0.0, anim + p.roll[0], 0.0, 0.0])
+                }
+                PropKind::Tortoise { chomp } => {
+                    make(TORTOISE, p.pos, [if chomp > 0.05 { 0.1 } else { 1.0 }, anim + p.roll[1], chomp, 0.0])
+                }
+                PropKind::Snail { retract } => {
+                    make(SNAIL, p.pos, [if retract > 0.05 { 0.0 } else { 1.0 }, anim + p.roll[1], retract, 0.0])
                 }
                 PropKind::Rover(CHICKEN) => {
                     let hop_lift = 1.15 * p.roll[1].sin().abs();

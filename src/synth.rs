@@ -73,6 +73,9 @@ pub enum Sfx {
     ErrorChime,
     FuseLight,
     ZombieGroan,
+    TortoiseChomp,
+    LeafRustle,
+    SnailRetract,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -104,7 +107,7 @@ impl Loop {
 }
 
 impl Sfx {
-    pub const COUNT: usize = 78;
+    pub const COUNT: usize = 81;
     pub fn index(self) -> usize {
         match self {
             Sfx::Smash(k) => k as usize,
@@ -170,6 +173,9 @@ impl Sfx {
             Sfx::ErrorChime => 75,
             Sfx::FuseLight => 76,
             Sfx::ZombieGroan => 77,
+            Sfx::TortoiseChomp => 78,
+            Sfx::LeafRustle => 79,
+            Sfx::SnailRetract => 80,
         }
     }
 }
@@ -924,6 +930,22 @@ impl Bank {
         }
         room(&mut v, 0.4, 1.2);
         sfx.push(finish(v, 0.88));
+        // 78 TortoiseChomp: crisp leafy dandelion crunch!
+        let mut v = vec![0.0; len(0.24)];
+        burst(&mut v, r, 0.0, (2400.0, 900.0), 2.2, 0.85, 0.002, 0.045, true);
+        burst(&mut v, r, 0.035, (3800.0, 1500.0), 2.8, 0.72, 0.002, 0.055, true);
+        burst(&mut v, r, 0.085, (1900.0, 750.0), 1.9, 0.55, 0.003, 0.040, true);
+        sfx.push(finish(v, 0.82));
+        // 79 LeafRustle: soft grassy dandelion sprout rustle
+        let mut v = vec![0.0; len(0.32)];
+        burst(&mut v, r, 0.0, (4400.0, 2200.0), 1.4, 0.55, 0.015, 0.14, true);
+        burst(&mut v, r, 0.06, (6200.0, 3200.0), 1.6, 0.45, 0.012, 0.12, true);
+        sfx.push(finish(v, 0.75));
+        // 80 SnailRetract: cute wet suction squelch when snail drops or tucks into shell
+        let mut v = vec![0.0; len(0.22)];
+        voice(&mut v, |t| 240.0 + 480.0 * (t / 0.14).min(1.0), |t| env(t, 0.006, 0.14), &[1.0, 0.35]);
+        burst(&mut v, r, 0.02, (1600.0, 700.0), 3.2, 0.42, 0.004, 0.06, true);
+        sfx.push(finish(v, 0.80));
 
         let mut loops = vec![engine(r, 1.6, 31.0, 0.10, 0.0), engine(r, 1.2, 118.0, 0.03, 1.0)];
         // machine gun, 14 rounds per second like the simulation

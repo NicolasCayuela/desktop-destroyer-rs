@@ -3,7 +3,7 @@
 # Desktop Destroyer
 
 Smash, burn, paint, freeze, zap, and infest a picture of your own desktop. A tribute to the classic Windows toy
-*Desktop Games / Stress Reducers* (2000), rewritten from scratch in Rust + `wgpu` with **78 ray-marched 3D tools**,
+*Desktop Games / Stress Reducers* (2000), rewritten from scratch in Rust + `wgpu` with **80 ray-marched 3D tools**,
 a **hybrid 128-bone glTF `.glb` 3D model loader**, and **fully synthesized audio**.
 
 ![A wrecked desktop](docs/mayhem.jpg)
@@ -12,7 +12,7 @@ Nothing real is harmed: the program takes a screenshot of your monitor, keeps it
 wreck that copy. The picture is never saved or sent anywhere. Press `Esc` to return to the tool launcher (and `Esc`
 again to quit).
 
-## 78 Tools Across 4 Categories
+## 80 Tools Across 4 Categories
 
 Pick any tool from the scrollable title screen, or switch at any time using the auto-hide bottom toolbar, right-click
 menu, keyboard shortcuts, or mouse wheel.
@@ -27,8 +27,8 @@ menu, keyboard shortcuts, or mouse wheel.
 |---|---|
 | **F1 Classics** (20) | Hammer, Chain-saw, Machine gun, Flame-thrower, Color-thrower, Phaser, Stamp, Termites, Washing, Anvil, Cream pie (lobbed), Black hole, Bomb duck, Cat paw, Magnet, Coffee, Plunger, Bowling (10-pin rack + Strike), Axe, Frying pan |
 | **F2 Everyday & Chaos** (20) | Boxing glove, Fly swatter, Grand piano, Meteorite, Egg (lobbed), Snowball (grows as it rolls), Katana, Power drill, Scissors, Magnifier, Spray paint, Paint roller, Rainbow pen, Ketchup, Acid, Slime bucket, Freeze ray, Eraser, Vacuum cleaner, Lipstick |
-| **F3 Weapons & Sci-Fi** (19) | Pump shotgun, Nail gun, Lightning wand, Firework, Dynamite, Big red button, Chickens & Roosters, BSOD USB, Steamroller, Ray Gun, Thundergun, Monkey Bomb (attracts zombies + explodes), Portal Gun (linked teleportation), Gravity Gun, Tool Gun, Crowbar, Lightsaber, Diamond Pickaxe, Infinity Gauntlet |
-| **F4 Pop Culture** (19) | Pikachu, Green Shell, Boomerang, Arm Cannon, Kirby, Sackboy (autonomous Popit thread + stickers & 3D craft props), Blades of Chaos, Keyblade, TNT Crate, Energy Sword, Needler (supercombine), Creeper, BFG 9000, C4 Bomb, Holy Hand Grenade, Super Sheep, Sonic, Pac-Man, Tetromino (stacking blocks) |
+| **F3 Weapons & Sci-Fi** (20) | Pump shotgun, Nail gun, Lightning wand, Firework, Dynamite, Big red button, Chickens & Roosters, BSOD USB, Steamroller, Ray Gun, Thundergun, Monkey Bomb (attracts zombies + explodes), Portal Gun (linked teleportation), Gravity Gun, Tool Gun, Crowbar, Lightsaber, Diamond Pickaxe, Tortoise (sprouts & munches dandelions), Snail (glides leaving iridescent slime trails & retracts when startled) |
+| **F4 Pop Culture** (20) | Infinity Gauntlet, Pikachu, Green Shell, Boomerang, Arm Cannon, Kirby, Sackboy (autonomous Popit thread + stickers & 3D craft props), Blades of Chaos, Keyblade, TNT Crate, Energy Sword, Needler (supercombine), Creeper, BFG 9000, C4 Bomb, Holy Hand Grenade, Super Sheep, Sonic, Pac-Man, Tetromino (stacking blocks) |
 
 ## Controls
 
@@ -37,7 +37,7 @@ menu, keyboard shortcuts, or mouse wheel.
 | Left click / hold | Use the active tool |
 | Right click | Open / close the quick category menu |
 | `Esc` | Return to the scrollable title screen (press `Esc` on title screen to quit) |
-| `←` / `→` or Mouse wheel | Next / previous tool across all 78 tools |
+| `←` / `→` or Mouse wheel | Next / previous tool across all 80 tools |
 | `↑` / `↓` or `F1`–`F4` | Switch category tab |
 | `1`–`9`, `0` (`Shift` for 11–20) | Pick tool slot within the active category |
 | `Tab` | Toggle the auto-hide bottom toolbar (appears for 5s on launch, or when moving the mouse near the bottom) |

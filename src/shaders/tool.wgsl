@@ -1214,6 +1214,80 @@ fn map(p0: vec3f) -> vec2f {
         let b3 = box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
         let b4 = box3(q - vec3f(0.0, 0.40, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
         r = u2(r, b1, 9.0); r = u2(r, b2, 35.0); r = u2(r, b3, 31.0); r = u2(r, b4, 3.0);
+    } else if (TOOL == 80) { // Tortoise (domed hexagonal-scute shell, scaly walking legs, extending head that chomps dandelions!)
+        let walk = PRESS * (1.0 - FIRE * 0.85);
+        let w1 = sin(ANIM * 4.8) * 0.20 * walk;
+        let w2 = -w1;
+        let bob = 0.04 * abs(sin(ANIM * 4.8)) * walk;
+        let q = p - vec3f(0.05, 0.0, 0.16 + bob); OBJ = q;
+        // Domed carapace with sculpted hexagonal scute plates & warm rim
+        let sh_rad = length(q.xy * vec2f(0.86, 1.08));
+        let scute = 0.055 * cos(atan2(q.y, q.x) * 6.0) * smoothstep(0.18, 0.92, sh_rad)
+                  + 0.038 * sin(sh_rad * 7.8) * smoothstep(0.10, 0.85, sh_rad);
+        let dome = max(ell(q - vec3f(0.0, 0.0, 0.66), vec3f(1.18, 0.92, 0.78)) - scute, -(q.z - 0.34));
+        let rim = ell(q - vec3f(0.0, 0.0, 0.36), vec3f(1.26, 0.98, 0.15));
+        let shell_d = smin(dome, rim, 0.06);
+        let shell_mat = select(50.0, 23.0, q.z < 0.44 || abs(scute) < 0.018);
+        r = u2(r, shell_d * 0.85, shell_mat);
+        // Extending neck & chomping head facing -x (dips and opens beak when FIRE > 0)
+        let ext = 0.28 * FIRE;
+        let dip = 0.22 * FIRE * (0.5 + 0.5 * sin(ANIM * 11.0));
+        let jaw = 0.14 * FIRE * abs(sin(ANIM * 11.0));
+        let neck_end = vec3f(-1.44 - ext, 0.0, 0.56 - dip);
+        var skin = cap3(q, vec3f(-0.78, 0.0, 0.44), neck_end, 0.22);
+        skin = smin(skin, ell(q - (neck_end + vec3f(-0.22, 0.0, 0.08)), vec3f(0.38, 0.27, 0.24)), 0.10);
+        // Lower chomping jaw
+        skin = smin(skin, ell(q - (neck_end + vec3f(-0.26, 0.0, -0.08 - jaw)), vec3f(0.28, 0.20, 0.11)), 0.05);
+        // 4 sturdy scaly walking legs
+        let fl = cap3(q, vec3f(-0.62, -0.58, 0.36), vec3f(-0.82 + w1, -0.82, 0.06), 0.20);
+        let fr = cap3(q, vec3f(-0.62, 0.58, 0.36), vec3f(-0.82 + w2, 0.82, 0.06), 0.20);
+        let bl = cap3(q, vec3f(0.68, -0.56, 0.36), vec3f(0.84 + w2, -0.78, 0.06), 0.20);
+        let br = cap3(q, vec3f(0.68, 0.56, 0.36), vec3f(0.84 + w1, 0.78, 0.06), 0.20);
+        // Tiny pointed tail
+        let tail = cap3(q, vec3f(1.05, 0.0, 0.36), vec3f(1.42, 0.0, 0.26), 0.10);
+        skin = min(skin, min(min(fl, fr), min(min(bl, br), tail)));
+        r = u2(r, skin * 0.90, 51.0);
+        // Glossy dark eyes on head
+        let head_c = neck_end + vec3f(-0.34, 0.0, 0.16);
+        r = u2(r, length(vec3f(q.x - head_c.x, abs(q.y) - 0.20, q.z - head_c.z)) - 0.065, 38.0);
+        // Little cream claws on front feet
+        let claw_l = length(q - vec3f(-0.98 + w1, -0.88, 0.03)) - 0.065;
+        let claw_r = length(q - vec3f(-0.98 + w2, 0.88, 0.03)) - 0.065;
+        r = u2(r, min(claw_l, claw_r), 22.0);
+    } else if (TOOL == 81) { // Garden Snail (coiled spiral caramel shell, rippling body, swaying eye-stalks that retract on FIRE!)
+        let retract = clamp(FIRE, 0.0, 1.0);
+        let ext = 1.0 - retract;
+        let q = p - vec3f(0.0, 0.0, 0.10); OBJ = q;
+        // Coiled spiral garden snail shell (overlapping whorls tilted slightly)
+        let sp = q - vec3f(0.24, 0.0, 0.82);
+        var sh = ell(sp, vec3f(0.76, 0.62, 0.72));
+        sh = smin(sh, ell(sp - vec3f(0.16, 0.26, 0.06), vec3f(0.54, 0.44, 0.52)), 0.10);
+        sh = smin(sh, ell(sp - vec3f(0.22, 0.46, 0.04), vec3f(0.32, 0.28, 0.32)), 0.08);
+        sh = smin(sh, ell(sp - vec3f(0.22, 0.60, 0.02), vec3f(0.16, 0.15, 0.16)), 0.05);
+        sh = smin(sh, ell(sp - vec3f(-0.36, -0.14, -0.34), vec3f(0.42, 0.38, 0.36)), 0.12);
+        // Spiral shell stripe band
+        let ang = atan2(sp.z, sp.x);
+        let spiral_band = sin(ang * 2.0 + length(sp.xz) * 7.5);
+        r = u2(r, sh * 0.85, select(23.0, 16.0, spiral_band > 0.32));
+        // Soft glistening slug body & eye-stalks (retract smoothly into shell when startled!)
+        if (ext > 0.06) {
+            let ripple = 0.03 * sin(q.x * 8.0 - ANIM * 5.5) * PRESS;
+            let body_a = vec3f(0.95 * ext, 0.0, 0.16);
+            let body_b = vec3f(-1.05 * ext, 0.0, 0.26 + ripple);
+            var body = cap3(q, body_a, body_b, 0.24 * (0.45 + 0.55 * ext));
+            body = smin(body, ell(q - vec3f(-0.98 * ext, 0.0, 0.34), vec3f(0.34 * ext, 0.26 * ext, 0.24 * ext)), 0.12);
+            // Swaying upper optical eye-stalks & lower feelers
+            let sway = 0.08 * sin(ANIM * 3.2) * ext;
+            let stalk_base = vec3f(-1.08 * ext, 0.13 * ext, 0.44 * ext);
+            let stalk_tip = vec3f(-1.38 * ext, (0.28 + sway) * ext, 0.96 * ext);
+            let sq = vec3f(q.x, abs(q.y), q.z);
+            let upper_stalk = cap3(sq, stalk_base, stalk_tip, 0.048 * ext);
+            let lower_feeler = cap3(sq, vec3f(-1.14 * ext, 0.12 * ext, 0.24 * ext), vec3f(-1.38 * ext, 0.22 * ext, 0.16 * ext), 0.036 * ext);
+            body = smin(body, min(upper_stalk, lower_feeler), 0.04);
+            r = u2(r, body * 0.88, 52.0);
+            // Tiny glossy black eyes at tips of optical stalks
+            r = u2(r, length(sq - stalk_tip) - 0.065 * ext, 38.0);
+        }
     } else { // washing gun: vibrates & pushes back slightly under water pressure
         let rec = vec3f(0.707, -0.707, 0.0) * (0.14 * PRESS + 0.03 * PRESS * sin(ANIM * 50.0));
         let q = aim(p - rec, vec3f(1.1, -1.1, 0.9), 0.12); OBJ = q;
@@ -1294,6 +1368,20 @@ fn material(m: i32, q: vec3f) -> Mat { // q is the position in the frame of the 
         case 46: { k.base = vec3f(0.94, 0.94, 0.96); k.rough = 0.78; k.bump = 0.035; k.freq = 16.0; k.sss = vec3f(0.2, 0.2, 0.22); }
         case 47: { k.base = hue(q.x * 0.25 + q.y * 0.25 + ANIM * 0.4) * 0.85 + 0.05; k.rough = 0.32; k.coat = 0.9; }
         case 48: { k.base = vec3f(0.94, 0.76, 0.55); k.rough = 0.46; k.coat = 0.25; k.sss = vec3f(0.28, 0.14, 0.08); }
+        case 50: { // tortoise domed carapace: olive-moss & warm amber keratin scutes
+            let g = noise3(q * 9.0);
+            k.base = mix(vec3f(0.24, 0.34, 0.12), vec3f(0.46, 0.38, 0.14), smoothstep(0.35, 0.78, g));
+            k.rough = 0.42; k.coat = 0.55; k.bump = 0.022; k.freq = 22.0;
+        }
+        case 51: { // tortoise scaly forest-sage skin
+            let sc = noise3(q * 18.0);
+            k.base = mix(vec3f(0.22, 0.40, 0.16), vec3f(0.36, 0.54, 0.22), sc);
+            k.rough = 0.62; k.coat = 0.18; k.bump = 0.028; k.freq = 30.0; k.sss = vec3f(0.10, 0.16, 0.05);
+        }
+        case 52: { // garden snail soft glistening cream-tan body
+            k.base = mix(vec3f(0.76, 0.66, 0.48), vec3f(0.58, 0.48, 0.34), n);
+            k.rough = 0.22; k.coat = 0.92; k.bump = 0.012; k.freq = 24.0; k.sss = vec3f(0.26, 0.20, 0.12);
+        }
         default: {}
     }
     return k;

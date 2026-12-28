@@ -106,9 +106,9 @@ pub const TOOL_NAMES: [&str; TOOLS] = [
     "Acid", "Slime bucket", "Freeze ray", "Eraser", "Vacuum", "Bowling pin", "Lipstick", "Shotgun",
     "Nail gun", "Lightning wand", "Firework", "Dynamite", "Big red button", "Chicken", "BSOD USB", "Steamroller",
     "Ray Gun", "Thundergun", "Monkey Bomb", "Portal Gun", "Gravity Gun", "Tool Gun", "Crowbar", "Lightsaber",
-    "Diamond Pickaxe", "Gauntlet", "Poke Ball", "Pikachu", "Green Shell", "Boomerang", "Arm Cannon", "Kirby",
+    "Diamond Pickaxe", "Gauntlet", "Zombie", "Pikachu", "Green Shell", "Boomerang", "Arm Cannon", "Kirby",
     "Sackboy", "Blades of Chaos", "Keyblade", "TNT Crate", "Energy Sword", "Needler", "Creeper", "BFG 9000",
-    "C4 Bomb", "Holy Grenade", "Super Sheep", "Sonic", "Pac-Man", "Tetromino",
+    "C4 Bomb", "Holy Grenade", "Super Sheep", "Sonic", "Pac-Man", "Tetromino", "Tortoise", "Snail",
 ];
 
 impl Image {
@@ -211,7 +211,7 @@ impl Fonts {
         img.paste(&logo(), l.ox + 8.0 * s, 10.0 * s, 94.0 * s);
         let cx = l.w * 0.5 + 32.0 * s;
         text(&mut img, &self.serif, "Desktop Destroyer", 46.0 * s, cx, 50.0 * s, 0.5, YELLOW);
-        text(&mut img, &self.serif, "78 ray-marched 3D tools — scroll or click a category", 17.5 * s, cx, 78.0 * s, 0.5, [90, 235, 110]);
+        text(&mut img, &self.serif, "80 ray-marched 3D tools — scroll or click a category", 17.5 * s, cx, 78.0 * s, 0.5, [90, 235, 110]);
         text(&mut img, &self.sans, "Click = play   |   Wheel = scroll   |   Esc = return here", 13.5 * s, cx, 102.0 * s, 0.5, [210, 200, 240]);
         let pill_colors = [[82, 26, 150], [110, 32, 130], [130, 38, 60], [32, 78, 155]];
         for t in 0..TABS {

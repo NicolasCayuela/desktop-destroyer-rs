@@ -20,7 +20,7 @@ pub const NAMES: [&str; TOOLS] = [
     "ray-gun", "thundergun", "monkey-bomb", "portal-gun", "gravity-gun", "tool-gun", "crowbar", "lightsaber",
     "diamond-pickaxe", "gauntlet", "zombie", "pikachu", "green-shell", "boomerang", "arm-cannon", "kirby",
     "sackboy", "blades-of-chaos", "keyblade", "tnt-crate", "energy-sword", "needler", "creeper", "bfg-9000",
-    "c4-bomb", "holy-grenade", "super-sheep", "sonic", "pac-man", "tetromino",
+    "c4-bomb", "holy-grenade", "super-sheep", "sonic", "pac-man", "tetromino", "tortoise", "snail",
 ];
 
 pub fn save_png(path: &Path, img: &Image) -> Result<(), String> {
