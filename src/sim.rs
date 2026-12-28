@@ -257,6 +257,8 @@ enum PropKind {
     Tortoise { chomp: f32 },
     /// Garden snail that glides leaving iridescent slime trails and retracts when startled.
     Snail { retract: f32 },
+    /// Heavy cast-iron anvil that stays on the desktop after falling (pulled by Magnet!).
+    Anvil,
 }
 #[derive(Clone, Copy)]
 struct Dandelion {
@@ -880,7 +882,10 @@ impl Sim {
         animated
             || !self.particles.is_empty()
             || !self.termites.is_empty()
-            || self.props.iter().any(|p| !matches!(p.kind, PropKind::Pin { knocked: false }))
+            || self.props.iter().any(|p| {
+                !matches!(p.kind, PropKind::Pin { knocked: false })
+                    && !(matches!(p.kind, PropKind::Anvil) && p.vel[0].hypot(p.vel[1]) < 0.05)
+            })
             || !self.decals.is_empty()
             || self.was_left
             || self.gesture.is_some()
@@ -1167,6 +1172,24 @@ impl Sim {
                         if p.pos[1] < m || p.pos[1] > self.h - m { p.vel[1] = -p.vel[1]; p.pos[1] = p.pos[1].clamp(m, self.h - m); }
                     }
                     gone = p.age > 42.0;
+                }
+                PropKind::Anvil => {
+                    // Heavy cast-iron anvil rests on the screen, sliding slowly when pulled by the Magnet!
+                    let spd = p.vel[0].hypot(p.vel[1]);
+                    if spd > 0.02 {
+                        p.pos[0] = (p.pos[0] + p.vel[0] * u * dt).clamp(1.4 * u, self.w - 1.4 * u);
+                        p.pos[1] = (p.pos[1] + p.vel[1] * u * dt).clamp(1.4 * u, self.h - 1.4 * u);
+                        let drag = (-6.5 * dt).exp();
+                        p.vel[0] *= drag;
+                        p.vel[1] *= drag;
+                        self.kill_termites(p.pos[0], p.pos[1], 1.6);
+                        if spd > 1.2 && self.rng.f() < dt * 14.0 {
+                            self.sparks(p.pos[0], p.pos[1] + 0.5 * u, 2, 7.0, [1.0, 0.78, 0.35, 1.0]);
+                        }
+                    } else {
+                        p.vel = [0.0; 2];
+                    }
+                    gone = false;
                 }
                 PropKind::Pin { knocked } => {
                     if knocked {
@@ -1720,7 +1743,7 @@ impl Sim {
             while pi < self.props.len() {
                 let d = [x - self.props[pi].pos[0], y - self.props[pi].pos[1]];
                 let r = (d[0].hypot(d[1]) / u).max(0.25);
-                if matches!(self.props[pi].kind, PropKind::Ball | PropKind::Rover(_) | PropKind::Pin { .. }) {
+                if matches!(self.props[pi].kind, PropKind::Ball | PropKind::Rover(_) | PropKind::Pin { .. } | PropKind::Anvil) {
                     let pull = (18.0 * self.hole / (r * r + 1.0)).min(16.0) * dt;
                     if let PropKind::Pin { knocked: false } = self.props[pi].kind {
                         if r < self.hole * 2.5 {
@@ -1833,8 +1856,9 @@ impl Sim {
             }
             ANVIL => {
                 const FALL: f32 = 0.16;
-                self.lift = if t < FALL { 7.0 * (1.0 - (t / FALL).powi(2)) } else { 1.6 * ease(0.5, 0.95) };
-                let back = ease(0.5, 0.95);
+                self.lift = if t < FALL { 7.0 * (1.0 - (t / FALL).powi(2)) } else { 1.6 * ease(0.28, 0.45) };
+                self.hidden = t >= FALL && t < 0.28;
+                let back = ease(0.28, 0.45);
                 self.hand = [(tx - x) * (1.0 - back), (ty - y) * (1.0 - back)];
                 if hit(FALL) {
                     self.play(Sfx::Anvil, 1.0, tx);
@@ -1843,6 +1867,14 @@ impl Sim {
                     self.mark(15, tx, ty, [2.7, 2.3], 0.0, [0.55, 0.45, 0.0, 0.0]);
                     self.cracks(tx, ty, 13, (2.5, 5.5), 0.06);
                     self.tint(tx, ty, 2.0, Some(0.12), 0.7);
+                    // Leave the heavy cast-iron anvil sitting on the desktop!
+                    let anvils = self.props.iter().filter(|p| matches!(p.kind, PropKind::Anvil)).count();
+                    if anvils >= 12 {
+                        if let Some(old) = self.props.iter().position(|p| matches!(p.kind, PropKind::Anvil)) {
+                            self.props.remove(old);
+                        }
+                    }
+                    self.props.push(Prop { kind: PropKind::Anvil, pos: [tx, ty], vel: [0.0; 2], age: 0.0, roll: [0.0; 2], travelled: 0.0 });
                     for _ in 0..42 {
                         let s = self.rng.range(0.12, 0.4);
                         let (ox, oy) = (self.rng.s() * 1.8 * u, self.rng.s() * 1.5 * u);
@@ -1858,7 +1890,8 @@ impl Sim {
                         self.push(p);
                     }
                 }
-                if t > 0.95 {
+                if t > 0.45 {
+                    self.hidden = false;
                     self.gesture = None;
                 }
             }
@@ -2019,6 +2052,61 @@ impl Sim {
                     let r = self.rng.range(3.0, 4.6);
                     let (ox, oy) = (self.rng.s() * 0.6 * u, self.rng.s() * 0.6 * u);
                     self.mark(12, x + ox, y + oy, [r, r], 0.0, [0.13, self.time * 0.35, 0.0, 0.0]);
+                }
+                // Gently pull ferromagnetic props (Anvils, C4, Holy Grenade, Steamroller, etc.) toward the magnet!
+                let mut flux_targets: Vec<[f32; 2]> = Vec::new();
+                let mut clank_at: Option<f32> = None;
+                for p in &mut self.props {
+                    let strength = match p.kind {
+                        PropKind::Anvil => 26.0,
+                        PropKind::Timed(C4_BOMB | HOLY_GRENADE) => 22.0,
+                        PropKind::Rover(STEAMROLLER | GREEN_SHELL | BOOMERANG) => 16.0,
+                        _ => 0.0,
+                    };
+                    if strength <= 0.0 {
+                        continue;
+                    }
+                    let (dx, dy) = (x - p.pos[0], y - p.pos[1]);
+                    let dist = dx.hypot(dy);
+                    let ru = dist / u;
+                    if ru > 0.75 && ru < 18.0 {
+                        let pull = (strength / (ru * 0.35 + 0.85)).min(24.0) * dt;
+                        p.vel[0] += dx / dist * pull;
+                        p.vel[1] += dy / dist * pull;
+                        if ru < 14.0 {
+                            flux_targets.push(p.pos);
+                        }
+                    } else if ru <= 0.75 && p.vel[0].hypot(p.vel[1]) > 1.8 {
+                        p.vel = [0.0; 2];
+                        clank_at = Some(p.pos[0]);
+                    }
+                }
+                if let Some(cx) = clank_at {
+                    self.play(Sfx::Clang, 0.55, cx);
+                    self.sparks(x, y, 8, 10.0, [0.45, 0.85, 1.0, 1.0]);
+                }
+                // Pull metallic particles (brass bullet shells & metal chunks) toward the magnet
+                for pt in &mut self.particles {
+                    if matches!(pt.kind, Kind::Shell | Kind::Chunk) {
+                        let (dx, dy) = (x - pt.pos[0], y - pt.pos[1]);
+                        let dist = dx.hypot(dy).max(1.0);
+                        if dist < 15.0 * u {
+                            let pull = (32.0 / (dist / u + 0.6)).min(40.0) * dt;
+                            pt.vel[0] += dx / dist * pull;
+                            pt.vel[1] += dy / dist * pull;
+                        }
+                    }
+                }
+                // Shimmering electromagnetic flux arcs snapping from the magnet to attracted metal objects!
+                for tgt in flux_targets {
+                    if self.rng.f() < dt * 16.0 {
+                        let mx = (x + tgt[0]) * 0.5 + self.rng.s() * 0.35 * u;
+                        let my = (y + tgt[1]) * 0.5 + self.rng.s() * 0.35 * u;
+                        let mut arc = self.spawn(Kind::Beam, [mx, my, 0.65], 0.08, 0.14);
+                        arc.rot = (tgt[1] - y).atan2(tgt[0] - x);
+                        arc.color = [0.35, 0.78, 1.0, ((tgt[0] - x).hypot(tgt[1] - y) / u).clamp(1.2, 8.0)];
+                        self.push(arc);
+                    }
                 }
             }
             COFFEE => {
@@ -2304,7 +2392,7 @@ impl Sim {
                     self.mark(10, wx, wy, [s, s], a, [0.0; 4]);
                     self.tint(wx, wy, 1.1, None, 1.0);
                     self.dandelions.retain(|d| (d.pos[0] - wx).hypot(d.pos[1] - wy) > 2.2 * u);
-                    self.props.retain(|p| !matches!(p.kind, PropKind::Tortoise { .. } | PropKind::Snail { .. }) || (p.pos[0] - wx).hypot(p.pos[1] - wy) > 2.4 * u);
+                    self.props.retain(|p| !matches!(p.kind, PropKind::Tortoise { .. } | PropKind::Snail { .. } | PropKind::Anvil) || (p.pos[0] - wx).hypot(p.pos[1] - wy) > 2.4 * u);
                     // Washing clears stacked Tetris heights in the washed columns
                     let cell = 0.9 * u;
                     let col = (wx / cell) as isize;
@@ -3163,6 +3251,7 @@ impl Sim {
                 PropKind::Snail { retract } => {
                     make(SNAIL, p.pos, [if retract > 0.05 { 0.0 } else { 1.0 }, anim + p.roll[1], retract, 0.0])
                 }
+                PropKind::Anvil => make(ANVIL, p.pos, [0.0, 0.0, 0.0, 0.0]),
                 PropKind::Rover(CHICKEN) => {
                     let hop_lift = 1.15 * p.roll[1].sin().abs();
                     make(CHICKEN, p.pos, [1.0, anim, p.roll[0], hop_lift])

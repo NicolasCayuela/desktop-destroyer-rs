@@ -393,12 +393,32 @@ fn silly_sfx(sfx: &mut Vec<Vec<f32>>, r: &mut Rng) {
         burst(&mut v, r, at, (hz * 1.6, hz), 4.0, a, 0.004, 0.02, true);
     }
     sfx.push(finish(v, 0.85));
-    // duck squeak: in, then out
-    let mut v = vec![0.0; len(0.42)];
-    let shape = |t: f32| if t < 0.13 { (t / 0.13 * PI).sin() } else if t < 0.18 { 0.0 } else { ((t - 0.18) / 0.22 * PI).sin().max(0.0) * 0.8 };
-    voice(&mut v, |t| if t < 0.15 { 900.0 + 5200.0 * t } else { 1750.0 - 2300.0 * (t - 0.18) }, shape, &[1.0, 0.7, 0.55, 0.3, 0.2]);
-    burst(&mut v, r, 0.0, (2500.0, 2500.0), 2.0, 0.25, 0.02, 0.05, true);
-    sfx.push(finish(v, 0.6));
+    // duck "coin-coin!" double nasal quack
+    let mut v = vec![0.0; len(0.46)];
+    let (mut qf1, mut qf2) = (Svf::default(), Svf::default());
+    let mut qph = 0.0f32;
+    for (i, o) in v.iter_mut().enumerate() {
+        let t = i as f32 / SR;
+        // Two crisp syllables: 0.00..0.15s ("coin") and 0.21..0.39s ("coin!")
+        let (active, u) = if t < 0.15 {
+            (true, t / 0.15)
+        } else if t >= 0.21 && t < 0.39 {
+            (true, (t - 0.21) / 0.18)
+        } else {
+            (false, 0.0)
+        };
+        if active {
+            let hz = 320.0 - 95.0 * u * u + 14.0 * (u * PI).sin();
+            qph = (qph + hz / SR) % 1.0;
+            // Nasal buzzy glottal pulse (narrow pulse + sawtooth)
+            let buzz = (if qph < 0.24 { 1.0 } else { -0.35 }) * 0.7 + (qph * 2.0 - 1.0) * 0.3;
+            let e = (u / 0.08).min(1.0) * ((1.0 - u) / 0.22).clamp(0.0, 1.0);
+            let f1 = 1080.0 - 340.0 * u;
+            let f2 = 2250.0 - 650.0 * u;
+            *o = (qf1.run(buzz, f1, 4.8).1 * 0.95 + qf2.run(buzz, f2, 5.5).1 * 0.72) * e;
+        }
+    }
+    sfx.push(finish(v, 0.85));
     // explosion
     let mut v = vec![0.0; len(2.2)];
     burst(&mut v, r, 0.0, (6000.0, 90.0), 0.7, 2.0, 0.0008, 0.20, false);
@@ -410,27 +430,32 @@ fn silly_sfx(sfx: &mut Vec<Vec<f32>>, r: &mut Rng) {
     }
     room(&mut v, 0.7, 2.0);
     sfx.push(finish(v, 1.0));
-    // meow: a voiced glide through two moving formants
-    let mut raw = vec![0.0; len(0.75)];
+    // meow: natural feline "myaaow" formant sweep
+    let mut raw = vec![0.0; len(0.62)];
     voice(
         &mut raw,
-        |t| 520.0 + 330.0 * (t / 0.62 * PI).sin().max(0.0) + 9.0 * (TAU * 6.0 * t).sin(),
-        |t| (t / 0.07).min(1.0) * ((0.72 - t) / 0.25).clamp(0.0, 1.0),
-        &[1.0, 0.8, 0.65, 0.5, 0.4, 0.3, 0.22, 0.16, 0.1],
+        |t| {
+            let k = (t / 0.58).min(1.0);
+            540.0 + 240.0 * (k * PI).sin() - 120.0 * k * k + 6.0 * (TAU * 5.5 * t).sin()
+        },
+        |t| (t / 0.05).min(1.0) * ((0.58 - t) / 0.20).clamp(0.0, 1.0),
+        &[1.0, 0.72, 0.52, 0.36, 0.24, 0.15, 0.09],
     );
     let (mut f1, mut f2) = (Svf::default(), Svf::default());
     let v = raw.iter().enumerate().map(|(i, x)| {
-        let open = (i as f32 / SR / 0.6 * PI).sin().max(0.0);
-        f1.run(*x, 480.0 + 620.0 * open, 4.0).1 + 0.8 * f2.run(*x, 2700.0 - 1300.0 * open, 5.0).1 + x * 0.12
+        let k = (i as f32 / SR / 0.58).min(1.0);
+        let open = (k * PI).sin();
+        f1.run(*x, 520.0 + 540.0 * open, 3.6).1 * 0.85 + 0.65 * f2.run(*x, 2400.0 - 1100.0 * k, 4.2).1 + x * 0.08
     });
-    sfx.push(finish(v.collect(), 0.7));
-    // claws on glass
-    let mut v = vec![0.0; len(0.36)];
-    for (hz, a) in [(2850.0, 0.35), (3420.0, 0.28), (4170.0, 0.2)] {
-        voice(&mut v, |t| hz * (1.0 - 0.35 * t) + 130.0 * (TAU * 47.0 * t).sin(), |t| a * env(t, 0.02, 0.1), &[1.0, 0.4]);
+    sfx.push(finish(v.collect(), 0.72));
+    // cat claws ripping + quick feline hiss (no weird sci-fi oscillators)
+    let mut v = vec![0.0; len(0.32)];
+    for (at, hi, lo, a) in [(0.00, 6800.0, 2900.0, 0.85), (0.028, 7600.0, 3200.0, 0.78), (0.058, 6200.0, 2600.0, 0.70), (0.092, 5400.0, 2200.0, 0.55)] {
+        burst(&mut v, r, at, (hi, lo), 1.8, a, 0.003, 0.045, true);
     }
-    burst(&mut v, r, 0.0, (5200.0, 3000.0), 1.4, 0.9, 0.015, 0.09, true);
-    sfx.push(finish(v, 0.55));
+    // quick breathy feline "khhh!" hiss layered underneath
+    burst(&mut v, r, 0.01, (4400.0, 3100.0), 1.3, 0.65, 0.012, 0.14, true);
+    sfx.push(finish(v, 0.72));
     // short circuit
     let mut v = vec![0.0; len(0.38)];
     let mut gate = 1.0;
