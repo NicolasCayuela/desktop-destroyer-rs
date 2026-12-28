@@ -288,6 +288,11 @@ fn seamless(mut v: Vec<f32>, secs: f32, peak: f32) -> Vec<f32> {
         v[i] = v[i] * k.sqrt() + v[n + i] * (1.0 - k).sqrt();
     }
     v.truncate(n);
+    // Remove DC offset so asymmetric loops never thump on fade-in/out
+    let mean = v.iter().sum::<f32>() / v.len().max(1) as f32;
+    for x in &mut v {
+        *x -= mean;
+    }
     let m = v.iter().fold(1e-6f32, |m, x| m.max(x.abs()));
     v.iter_mut().for_each(|x| *x = (*x / m * 1.4).tanh() / 1.4f32.tanh() * peak);
     v
@@ -509,12 +514,17 @@ fn silly_loops(loops: &mut Vec<Vec<f32>>, r: &mut Rng) {
         drone * 0.20 + a.run(n, sweep, 2.5).1 * 0.45 * (1.0 + 0.4 * (TAU * 3.0 * t).sin())
     });
     loops.push(seamless(v, 2.0, 0.8));
-    // magnet: picture tube hum
+    // magnet: rich CRT degauss hum with sub-harmonic buzz & gentle saturation
+    let mut mf = Svf::default();
     let v = noise_loop(r, 1.0, |t, n, _| {
         let w = 1.0 + 0.3 * (TAU * 7.0 * t).sin();
-        w * ((TAU * 100.0 * t).sin() + 0.6 * (TAU * 200.0 * t).sin() + 0.35 * (TAU * 700.0 * t).sin()) * 0.3 + n * 0.03
+        let raw = (TAU * 50.0 * t).sin() * 0.45
+            + (TAU * 100.0 * t).sin()
+            + 0.6 * (TAU * 200.0 * t).sin()
+            + 0.35 * (TAU * 700.0 * t).sin();
+        (raw * w * 0.32).tanh() + mf.run(n, 420.0, 2.0).1 * 0.08
     });
-    loops.push(seamless(v, 1.0, 0.5));
+    loops.push(seamless(v, 1.0, 0.52));
     // pouring: bubbles over a thin stream
     let mut a = Svf::default();
     let mut v = noise_loop(r, 2.0, |_, n, _| a.run(n, 1500.0, 0.8).1 * 0.12);
@@ -704,17 +714,18 @@ impl Bank {
         for (i, o) in v.iter_mut().enumerate() {
             let t = i as f32 / SR;
             let gate = ((0.085 - t) / 0.003).clamp(0.0, 1.0);
-            *o = ((TAU * 2950.0 * t).sin() + 0.35 * (TAU * 5900.0 * t).sin()) * gate * (t / 0.002).min(1.0);
+            *o = ((TAU * 2950.0 * t).sin() + 0.25 * (TAU * 5900.0 * t).sin()) * gate * (t / 0.002).min(1.0);
         }
-        sfx.push(finish(v, 0.9));
-        // Lightsaber ignition & plasma hum sweep
+        sfx.push(finish(v, 0.72));
+        // Lightsaber ignition & plasma hum sweep (proper integrated phase)
         let mut v = vec![0.0; len(0.65)];
-        let (mut ph, mut f) = (0.0, Svf::default());
+        let (mut ph, mut ph2, mut f) = (0.0f32, 0.0f32, Svf::default());
         for (i, o) in v.iter_mut().enumerate() {
             let t = i as f32 / SR;
             let hz = 92.0 + 38.0 * (-t / 0.08).exp();
             ph = (ph + hz / SR) % 1.0;
-            let buzz = (ph * 2.0 - 1.0) * 0.6 + (TAU * hz * 2.01 * t).sin() * 0.4;
+            ph2 += TAU * (hz * 2.01) / SR;
+            let buzz = (ph * 2.0 - 1.0) * 0.6 + ph2.sin() * 0.4;
             let e = (t / 0.015).min(1.0) * (-t / 0.35).exp();
             *o = f.run(buzz, 480.0 + 1800.0 * (-t / 0.10).exp(), 2.2).0 * e;
         }
@@ -736,14 +747,16 @@ impl Bank {
         ping(&mut v, 0.0, 1180.0, 0.32, 0.07);
         room(&mut v, 0.35, 1.1);
         sfx.push(finish(v, 0.94));
-        // Holy Hand Grenade angelic choir chord ("Hallelujah!")
+        // Holy Hand Grenade angelic choir chord ("Hallelujah!") with true integrated vibrato phase
         let mut v = vec![0.0; len(1.3)];
         for &hz in &[261.63f32, 329.63, 392.0, 523.25, 659.25] {
+            let mut ph = 0.0f32;
             for (i, o) in v.iter_mut().enumerate() {
                 let t = i as f32 / SR;
                 let vib = 1.0 + 0.008 * (TAU * 5.2 * t).sin();
+                ph += TAU * hz * vib / SR;
                 let e = (t / 0.12).min(1.0) * (1.0 - t / 1.3).max(0.0).powf(0.8);
-                *o += ((TAU * hz * vib * t).sin() + 0.45 * (TAU * hz * 2.0 * vib * t).sin() + 0.2 * (TAU * hz * 3.0 * t).sin()) * e * 0.22;
+                *o += (ph.sin() + 0.45 * (ph * 2.0).sin() + 0.2 * (ph * 3.0).sin()) * e * 0.22;
             }
         }
         room(&mut v, 0.65, 2.0);
@@ -759,15 +772,16 @@ impl Bank {
         ping(&mut v, 0.055, 2093.0, 0.85, 0.18);
         ping(&mut v, 0.055, 4186.0, 0.35, 0.12);
         sfx.push(finish(v, 0.82));
-        // Pac-Man retro arcade chomp ("waka")
+        // Pac-Man retro arcade chomp ("waka", low-pass filtered to tame aliasing)
         let mut v = vec![0.0; len(0.18)];
-        let mut ph = 0.0;
+        let (mut ph, mut lp) = (0.0f32, Svf::default());
         for (i, o) in v.iter_mut().enumerate() {
             let t = i as f32 / SR;
             let k = t / 0.18;
             let hz = 240.0 + 380.0 * (k * PI).sin();
             ph += TAU * hz / SR;
-            *o = ph.sin().signum() * 0.5 * (t / 0.005).min(1.0) * (1.0 - k);
+            let sq = lp.run(ph.sin().signum(), 3600.0, 0.9).0;
+            *o = sq * 0.5 * (t / 0.005).min(1.0) * (1.0 - k);
         }
         sfx.push(finish(v, 0.72));
         // SnowThump: soft crunchy snow pack impact
@@ -932,18 +946,20 @@ impl Bank {
         voice(&mut v, |t| 360.0 + 380.0 * (-t / 0.025).exp(), |t| 1.1 * env(t, 0.001, 0.065), &[1.0, 0.5, 0.25]);
         burst(&mut v, r, 0.0, (2800.0, 900.0), 2.5, 0.75, 0.0008, 0.022, true);
         sfx.push(finish(v, 0.86));
-        // 69 SheepBaa: funny Worms bleating "Baaaa!"
+        // 69 SheepBaa: funny Worms bleating "Baaaa!" (dual vocal formant + LP)
         let mut v = vec![0.0; len(0.55)];
-        let mut f1 = Svf::default();
+        let (mut f1, mut f2, mut lp) = (Svf::default(), Svf::default(), Svf::default());
         let mut ph = 0.0f32;
         for (i, o) in v.iter_mut().enumerate() {
             let t = i as f32 / SR;
             let vib = 1.0 + 0.07 * (TAU * 22.0 * t).sin();
             let hz = (290.0 - 45.0 * t) * vib;
             ph = (ph + hz / SR) % 1.0;
-            let saw = ph * 2.0 - 1.0;
+            let saw = lp.run(ph * 2.0 - 1.0, 4200.0, 0.8).0;
             let e = (t / 0.02).min(1.0) * ((0.52 - t) / 0.12).clamp(0.0, 1.0);
-            *o = (f1.run(saw, 860.0 + 180.0 * (TAU * 22.0 * t).sin(), 4.2).1 + saw * 0.18) * e;
+            let form1 = f1.run(saw, 860.0 + 180.0 * (TAU * 22.0 * t).sin(), 4.2).1;
+            let form2 = f2.run(saw, 1950.0 + 220.0 * (TAU * 22.0 * t).sin(), 3.6).1;
+            *o = (form1 * 0.75 + form2 * 0.42 + saw * 0.08) * e;
         }
         sfx.push(finish(v, 0.82));
         // 70 StickerPop: bouncy LittleBigPlanet bubbly fabric sticker pop
@@ -963,14 +979,14 @@ impl Bank {
             ping(&mut v, at, r.range(240.0, 460.0), 0.55, 0.028);
         }
         sfx.push(finish(v, 0.88));
-        // 73 TetrisDrop: clean retro 8-bit chiptune block lock-in blip
+        // 73 TetrisDrop: clean retro 8-bit chiptune block lock-in blip (LP filtered)
         let mut v = vec![0.0; len(0.22)];
-        let mut ph = 0.0f32;
+        let (mut ph, mut lp) = (0.0f32, Svf::default());
         for (i, o) in v.iter_mut().enumerate() {
             let t = i as f32 / SR;
             let hz = if t < 0.06 { 440.0 } else { 659.25 };
             ph += TAU * hz / SR;
-            let sq = ph.sin().signum();
+            let sq = lp.run(ph.sin().signum(), 4400.0, 0.9).0;
             *o = sq * 0.55 * env(t, 0.002, 0.075);
         }
         sfx.push(finish(v, 0.78));
@@ -1128,20 +1144,23 @@ impl Bank {
             ra.run(n, 1400.0 + 500.0 * stroke, 1.4).1 * stroke
         });
         loops.push(seamless(v, 1.5, 0.45));
-        // Sparkle: shimmering rainbow pen chimes
+        // Sparkle: shimmering rainbow pen chimes with airy room shimmer & harmonics
         let mut v = vec![0.0; len(2.0 + 0.3)];
         for i in 0..24 {
             let at = i as f32 * 0.088 + r.f() * 0.03;
             let hz = [1046.5, 1174.7, 1318.5, 1568.0, 1760.0, 2093.0][r.below(6)];
-            ping(&mut v, at, hz, 0.35, 0.12);
+            ping(&mut v, at, hz, 0.35, 0.14);
+            ping(&mut v, at, hz * 2.0, 0.14, 0.09);
         }
+        room(&mut v, 0.45, 1.1);
         loops.push(seamless(v, 2.0, 0.48));
-        // Charge: rising/pulsing Metroid plasma hum
+        // Charge: rising/pulsing Metroid plasma hum with sweeping resonant filter
         let mut ca = Svf::default();
         let v = noise_loop(r, 1.5, |t, n, _| {
             let pulse = 0.7 + 0.3 * (TAU * 6.0 * t).sin();
             let hum = (TAU * 180.0 * t).sin() * 0.4 + (TAU * 362.0 * t).sin() * 0.28 + (TAU * 540.0 * t).sin() * 0.15;
-            hum * pulse + ca.run(n, 1800.0, 2.2).1 * 0.18
+            let cutoff = 1200.0 + 950.0 * (TAU * 2.0 * t).sin();
+            hum * pulse + ca.run(n + hum * 0.3, cutoff, 2.6).1 * 0.24
         });
         loops.push(seamless(v, 1.5, 0.55));
         // Spray: fine aerosol paint hiss
@@ -1159,11 +1178,12 @@ impl Bank {
             ha.run(saw * beat + n * 0.04, 620.0, 1.6).0
         });
         loops.push(seamless(v, 2.0, 0.62));
-        // Drill: high-RPM electric power drill motor whine
-        let mut da = Svf::default();
+        // Drill: high-RPM electric power drill motor whine (true integrated phase, zero pitch-wobble bug!)
+        let (mut da, mut dph) = (Svf::default(), 0.0f32);
         let v = noise_loop(r, 1.5, |t, n, _| {
             let hz = 340.0 + 18.0 * (TAU * 6.0 * t).sin();
-            let motor = (TAU * hz * t).sin() * 0.45 + (TAU * hz * 2.0 * t).sin() * 0.32 + (TAU * hz * 3.0 * t).sin() * 0.18;
+            dph += TAU * hz / SR;
+            let motor = dph.sin() * 0.45 + (dph * 2.0).sin() * 0.32 + (dph * 3.0).sin() * 0.18;
             motor + da.run(n, 2800.0, 1.4).1 * 0.32
         });
         loops.push(seamless(v, 1.5, 0.62));

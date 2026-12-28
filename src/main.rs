@@ -400,11 +400,13 @@ impl App {
         let img = self.gpu.render_image(size, &frame);
         let dir = Path::new("screenshots");
         let _ = std::fs::create_dir_all(dir);
-        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let path = dir.join(format!("wreck-{secs}.png"));
+        let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let path = dir.join(format!("wreck-{ms}.png"));
         if let Err(e) = demo::save_png(&path, &img) {
             eprintln!("screenshot failed: {e}");
-        } else if let Some(a) = &self.audio {
+        } else if !self.muted
+            && let Some(a) = &self.audio
+        {
             a.update(&[(synth::Sfx::Snip, 0.9, 0.0)], &Default::default());
         }
         self.stale = true;
@@ -440,7 +442,7 @@ impl App {
 
     /// An untouched game asks for no frame at all.
     fn wants_frame(&self) -> bool {
-        self.stale || self.gpu.incomplete || (!self.picker_open && !self.paused && self.game.as_ref().is_some_and(Game::dirty))
+        self.stale || self.gpu.incomplete || (!self.picker_open && self.game.as_ref().is_some_and(Game::dirty))
     }
 
     fn redraw(&mut self) -> Result<(), String> {
@@ -607,8 +609,14 @@ impl App {
                             self.sync_title_tab_from_scroll();
                             self.stale = true;
                         }
+                        KeyCode::ArrowRight => {
+                            self.set_title_tab((self.title_tab + 1) % game::TABS);
+                        }
+                        KeyCode::ArrowLeft => {
+                            self.set_title_tab((self.title_tab + game::TABS - 1) % game::TABS);
+                        }
                         KeyCode::Enter | KeyCode::Space => {
-                            let tool = game::TAB_TOOLS[self.title_tab][0];
+                            let tool = self.title_hover().map_or(game::TAB_TOOLS[self.title_tab][0], |(t, _)| t);
                             if self.picker_open { self.pick_from_overlay(tool); } else { self.begin(tool)?; }
                         }
                         _ if tool_key(code).is_some() => {
@@ -622,6 +630,9 @@ impl App {
                     }
                 } else if let (KeyCode::Tab, Some(g)) = (code, &mut self.game) {
                     g.dock_on = !g.dock_on;
+                    if g.dock_on {
+                        g.dock_peek = g.dock_peek.max(2.5);
+                    }
                     self.stale = true;
                 } else if let (KeyCode::ArrowRight, Some(g)) = (code, &self.game) {
                     self.choose(game::next_tool(g.sim.tool, true));
@@ -687,10 +698,15 @@ impl App {
                             self.set_title_tab(tab);
                         } else if let Some((tool, _)) = self.title_hover() {
                             if self.picker_open { self.pick_from_overlay(tool); } else { self.begin(tool)?; }
-                        } else if self.picker_open && matches!(button, MouseButton::Right) {
-                            if let Some(g) = &self.game {
-                                let t = g.sim.tool;
-                                self.pick_from_overlay(t);
+                        } else if self.picker_open {
+                            // Clicking the dimmed backdrop (left or right) returns smoothly to the game
+                            let [px, py] = self.picker_pointer();
+                            let outside = px < 0.0 || py < 0.0 || px > pw as f32 || py > ph as f32;
+                            if outside || matches!(button, MouseButton::Right) {
+                                if let Some(g) = &self.game {
+                                    let t = g.sim.tool;
+                                    self.pick_from_overlay(t);
+                                }
                             }
                         }
                     }

@@ -9,6 +9,7 @@ const MAX_VOICES: usize = 32;
 struct Voice {
     sound: usize,
     pos: f32,
+    rate: f32,
     gain: [f32; 2],
 }
 
@@ -20,6 +21,7 @@ struct Mixer {
     loop_pos: [f32; Loop::COUNT],
     loop_gain: [[f32; 2]; Loop::COUNT],
     loop_goal: [[f32; 2]; Loop::COUNT],
+    jitter_seed: u32,
 }
 
 fn gains((vol, pan): (f32, f32)) -> [f32; 2] {
@@ -45,16 +47,32 @@ impl Mixer {
             loop_pos: [0.0; Loop::COUNT],
             loop_gain: [[0.0; 2]; Loop::COUNT],
             loop_goal: [[0.0; 2]; Loop::COUNT],
+            jitter_seed: 0x1234_5678,
         }
     }
-    fn load(&mut self, bank: Bank) {
-        self.sfx = pack(bank.sfx);
-        self.loops = pack(bank.loops);
+    fn load_packed(&mut self, sfx: Vec<Vec<i16>>, loops: Vec<Vec<i16>>) {
+        self.sfx = sfx;
+        self.loops = loops;
+    }
+    fn next_rate(&mut self, id: usize) -> f32 {
+        // Keep musical fanfares & spoken cues exact; add subtle ±3.5% pitch variation to impacts/weapons
+        let musical = id == Sfx::Strike.index()
+            || id == Sfx::Spare.index()
+            || id == Sfx::PackAPunch.index()
+            || id == Sfx::HolyChoir.index()
+            || id == Sfx::ErrorChime.index()
+            || id == Sfx::KeyUnlock.index();
+        if musical {
+            return 1.0;
+        }
+        self.jitter_seed = self.jitter_seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let u = ((self.jitter_seed >> 8) as f32) / ((1u32 << 24) as f32);
+        0.965 + u * 0.07
     }
     #[cfg(test)]
     fn new(bank: Bank) -> Self {
         let mut m = Self::empty();
-        m.load(bank);
+        m.load_packed(pack(bank.sfx), pack(bank.loops));
         m
     }
     fn frame(&mut self, step: f32) -> [f32; 2] {
@@ -66,7 +84,7 @@ impl Mixer {
             let s = at(&self.sfx[v.sound], v.pos, false);
             out[0] += s * v.gain[0];
             out[1] += s * v.gain[1];
-            v.pos += step;
+            v.pos += step * v.rate;
         }
         let sfx = &self.sfx;
         self.voices.retain(|v| (v.pos as usize) < sfx[v.sound].len());
@@ -96,6 +114,8 @@ impl Mixer {
 pub struct Audio {
     mixer: Arc<Mutex<Mixer>>,
     _stream: cpal::Stream,
+    has_strike_wav: bool,
+    has_spare_wav: bool,
 }
 
 impl Audio {
@@ -107,12 +127,16 @@ impl Audio {
             return Err(format!("unsupported sample format {:?}", cfg.sample_format()));
         }
         let (channels, step) = (cfg.channels() as usize, RATE as f32 / cfg.sample_rate().0 as f32);
-        // Synthesize the 85 SFX + 20 loops in a background thread so the window opens instantaneously!
+        let has_strike_wav = std::path::Path::new("sounds/bowling-strike.wav").exists();
+        let has_spare_wav = std::path::Path::new("sounds/bowling-spare.wav").exists();
+        // Synthesize and pack the 85 SFX + 20 loops OFF the mutex lock so the audio thread never stalls!
         let mixer = Arc::new(Mutex::new(Mixer::empty()));
         let bg_mixer = mixer.clone();
         std::thread::spawn(move || {
             let bank = Bank::build();
-            bg_mixer.lock().unwrap().load(bank);
+            let sfx = pack(bank.sfx);
+            let loops = pack(bank.loops);
+            bg_mixer.lock().unwrap().load_packed(sfx, loops);
         });
         let m = mixer.clone();
         let stream = dev
@@ -135,7 +159,7 @@ impl Audio {
             )
             .map_err(|e| e.to_string())?;
         stream.play().map_err(|e| e.to_string())?;
-        Ok(Self { mixer, _stream: stream })
+        Ok(Self { mixer, _stream: stream, has_strike_wav, has_spare_wav })
     }
 
     pub fn update(&self, sfx: &[(Sfx, f32, f32)], loops: &[(f32, f32); Loop::COUNT]) {
@@ -173,11 +197,12 @@ impl Audio {
                     .unwrap_or(0);
                 m.voices.swap_remove(victim);
             }
-            m.voices.push(Voice { sound: id, pos: 0.0, gain: gains((vol, pan)) });
+            let rate = m.next_rate(id);
+            m.voices.push(Voice { sound: id, pos: 0.0, rate, gain: gains((vol, pan)) });
             // Spoken sports-announcer callout ("Nice Strike!" / "Nice Spare!") via Windows built-in SAPI TTS (non-blocking)
-            if id == Sfx::Strike.index() && !std::path::Path::new("sounds/bowling-strike.wav").exists() {
+            if id == Sfx::Strike.index() && !self.has_strike_wav {
                 speak_async("Nice strike!");
-            } else if id == Sfx::Spare.index() && !std::path::Path::new("sounds/bowling-spare.wav").exists() {
+            } else if id == Sfx::Spare.index() && !self.has_spare_wav {
                 speak_async("Nice spare!");
             }
         }
@@ -209,7 +234,7 @@ mod tests {
     #[test]
     fn voices_end_and_loops_fade_out() {
         let mut m = Mixer::new(Bank::build());
-        m.voices.push(Voice { sound: 0, pos: 0.0, gain: [1.0, 1.0] });
+        m.voices.push(Voice { sound: 0, pos: 0.0, rate: 1.0, gain: [1.0, 1.0] });
         m.loop_goal[1] = [0.7, 0.7];
         let peak = (0..RATE).map(|_| m.frame(1.0)[0].abs()).fold(0.0, f32::max);
         assert!(peak > 0.2 && peak <= 1.0);

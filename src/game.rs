@@ -234,8 +234,9 @@ impl Game {
             if self.over_dock() {
                 f.held = None;
             }
-            // Show a clear top notification for 4 seconds: "Press Esc to return and pick another tool"
-            if self.sim.time < 4.0 {
+            // Show a clear top notification for 4 seconds (suppressed if Pack-a-Punch machine occupies top-center)
+            let pap_visible = matches!(self.sim.tool, crate::sim::RAY_GUN | crate::sim::THUNDERGUN);
+            if self.sim.time < 4.0 && !pap_visible {
                 let [_, dh] = Self::dock_cell(c);
                 let bw = (15.5 * c).min(self.sim.w - 20.0);
                 let bh = c;

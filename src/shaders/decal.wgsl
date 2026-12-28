@@ -90,24 +90,28 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
             let dome = sqrt(max(0.0, 1.0 - d * d));
             o.surf = vec4f(0.22 * pow(max(dome, 1e-4), 0.7) + 0.03 * sin(r * 9.0 + s), 1.0, 0.0, a);
         }
-        case 5: { // phaser melt
+        case 5: { // phaser melt with true violet neon-cooling rim
             let rr = r + (fbm(sp * 4.0) - 0.5) * 0.35;
             let a = smoothstep(0.95, 0.75, rr) * smoothstep(1.0, 0.86, r); let core = smoothstep(0.62, 0.4, rr);
-            o.col = vec4f(mix(vec3f(0.05, 0.02, 0.05), vec3f(0.0), core), a * 0.96);
+            o.col = vec4f(mix(vec3f(0.32, 0.06, 0.46), vec3f(0.0), core), a * 0.96);
             o.surf = vec4f(mix(0.06, -0.55, core), 0.8, mix(1.15, 0.3, core), a);
         }
-        case 6: { // stamp print
+        case 6: { // wet glossy rubber-stamp print
             let cell = floor(v.c.w + 0.5);
             let q = (v.uv * 0.5 + 0.5);
             let ink = textureSampleLevel(t_extra, smp, vec2f((q.x + cell) / 12.0, q.y), 0.0).r;
             let worn = smoothstep(0.18, 0.5, fbm(sp * 6.0) + 0.12);
-            o.col = vec4f(v.c.rgb, ink * worn * 0.94);
-            o.surf = vec4f(0.008, 0.35, 0.0, ink * worn * 0.8);
+            o.col = vec4f(v.c.rgb, ink * worn * 0.95);
+            o.surf = vec4f(0.028 * ink, 0.78, 0.0, ink * worn * 0.88);
         }
-        case 7: { // termite tunnel
-            let a = smoothstep(1.0, 0.7, r + (vnoise(sp * 12.0) - 0.5) * 0.7) * smoothstep(1.0, 0.85, r);
-            o.col = vec4f(vec3f(0.09, 0.055, 0.03) * (0.4 + vnoise(sp * 20.0)), a);
-            o.surf = vec4f(-0.17 - 0.06 * vnoise(sp * 15.0), 0.05, 0.0, a);
+        case 7: { // termite tunnel with raised chewed-sawdust rim
+            let rr = r + (vnoise(sp * 12.0) - 0.5) * 0.55;
+            let a = smoothstep(1.0, 0.72, rr) * smoothstep(1.0, 0.85, r);
+            let rim = smoothstep(0.45, 0.75, rr) * a;
+            let pit = 1.0 - rim;
+            let col = mix(vec3f(0.07, 0.04, 0.02), vec3f(0.24, 0.16, 0.09), rim) * (0.55 + 0.75 * vnoise(sp * 20.0));
+            o.col = vec4f(col, a);
+            o.surf = vec4f(mix(-0.20, 0.045, rim) - 0.04 * vnoise(sp * 15.0) * pit, 0.08, 0.0, a);
         }
         case 8: { // squished termite
             let n = fbm(vec2f(cos(ang), sin(ang)) * 2.4 + seed * 30.0);
@@ -121,13 +125,16 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
             o.col = vec4f(mix(vec3f(0.55, 0.012, 0.01) * (0.6 + 0.6 * n), vec3f(0.10, 0.04, 0.02), bits), a * 0.97);
             o.surf = vec4f(0.10 * sqrt(max(0.0, 1.0 - min(d, 1.0))) + bits * 0.1 + 0.02, 0.95, 0.0, a);
         }
-        case 9: { // saw cut: c = (half width, depth)
+        case 9: { // saw cut / razor slit: c = (half width, depth, clean_slit 0/1)
             let cap = max(abs(p.x) - (v.size.x - v.size.y), 0.0);
-            let d = length(vec2f(cap, p.y)) + (vnoise(v.px * 0.45) - 0.5) * v.c.x * 1.1;
+            let clean = step(0.5, v.c.z);
+            let jitter = (vnoise(v.px * 0.45) - 0.5) * v.c.x * mix(1.1, 0.25, clean);
+            let d = length(vec2f(cap, p.y)) + jitter;
             let core = smoothstep(v.c.x, v.c.x * 0.7, d);
-            let burr = smoothstep(v.c.x * 2.1, v.c.x, d) * (1.0 - core);
-            o.col = vec4f(mix(vec3f(0.55, 0.5, 0.42) * (0.5 + hash2(floor(v.px))), vec3f(0.008), core), max(core, burr * 0.55));
-            o.surf = vec4f(mix(0.07, -v.c.y, core), 0.15, 0.0, max(core, burr));
+            let burr = smoothstep(v.c.x * mix(2.1, 1.5, clean), v.c.x, d) * (1.0 - core);
+            let edge_col = mix(vec3f(0.55, 0.5, 0.42) * (0.5 + hash2(floor(v.px))), vec3f(0.82, 0.88, 0.96), clean);
+            o.col = vec4f(mix(edge_col, vec3f(0.008), core), max(core, burr * mix(0.55, 0.72, clean)));
+            o.surf = vec4f(mix(0.07, -v.c.y, core), mix(0.15, 0.85, clean), burr * mix(0.55, 0.0, clean), max(core, burr));
         }
         case 10: { // washing: bring the original pixels back
             let a = smoothstep(1.0, 0.75, r + (fbm(sp * 2.0) - 0.5) * 0.35);
@@ -164,20 +171,34 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
             o.col = vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), alpha);
             o.surf = vec4f(mix(-0.24 * warp_a, -0.92, core), 0.72, (photon * 1.1 + halo * 0.6), alpha);
         }
-        case 12: { // magnetised picture tube
+        case 12: { // magnetised CRT picture tube: real RGB degauss shift + scanlines preserving desktop
             let n = fbm(sp * 0.35);
-            let a = smoothstep(1.0, 0.1, r) * v.c.x;
-            o.col = vec4f(hue(r * 0.9 + n * 1.3 + v.c.y) * 0.95 + 0.03, a);
+            let fall = smoothstep(1.0, 0.08, r);
+            let a = fall * min(v.c.x * 2.4, 0.85);
+            let dir = vec2f(cos(ang + n * 1.5), sin(ang + n * 1.5)) * (fall * 10.0);
+            let uv_r = clamp((v.pos.xy + dir) / G.res, vec2f(0.0), vec2f(1.0));
+            let uv_g = clamp(v.pos.xy / G.res, vec2f(0.0), vec2f(1.0));
+            let uv_b = clamp((v.pos.xy - dir) / G.res, vec2f(0.0), vec2f(1.0));
+            let crt = vec3f(
+                textureSampleLevel(t_orig, smp, uv_r, 0.0).r,
+                textureSampleLevel(t_orig, smp, uv_g, 0.0).g,
+                textureSampleLevel(t_orig, smp, uv_b, 0.0).b,
+            );
+            let tint = hue(r * 0.9 + n * 1.3 + v.c.y);
+            let scan = 0.88 + 0.12 * sin(v.pos.y * 2.1);
+            o.col = vec4f(mix(crt, tint * (0.45 + 0.65 * crt), 0.52) * scan, a);
             o.surf = vec4f(0.0);
         }
-        case 13: { // coffee
-            // colour and depth depend on the place, not on the drop, so puddles merge without seams
+        case 13: { // glossy coffee puddle with dried capillary coffee-ring rim
             let rr = r + (fbm(sp * 0.9) - 0.5) * 0.5 * (1.0 - v.c.x); let n = fbm(v.px / G.u * 0.7);
             let a = smoothstep(0.90, 0.84 - 0.2 * v.c.x, rr);
-            o.col = vec4f(mix(vec3f(0.30, 0.155, 0.065), vec3f(0.17, 0.075, 0.025), smoothstep(0.3, 0.65, n)), a * 0.86);
-            o.surf = vec4f(0.04, 0.2, 0.0, smoothstep(0.92, 0.60, rr));
+            let ring = smoothstep(0.68, 0.86, rr) * a;
+            var col = mix(vec3f(0.32, 0.165, 0.07), vec3f(0.18, 0.08, 0.028), smoothstep(0.3, 0.65, n));
+            col = mix(col, vec3f(0.09, 0.035, 0.01), ring * 0.65);
+            o.col = vec4f(col, a * mix(0.84, 0.95, ring));
+            o.surf = vec4f(0.045 + 0.015 * ring, 0.85, 0.0, smoothstep(0.92, 0.60, rr));
         }
-        case 14: { // whipped cream
+        case 14: { // whipped cream pie with glossy maraschino cherry & optional flavor tint (c.a > 0.5)
             let n = vnoise(sp * 1.1); let fold = 0.5 + 0.5 * sin(ang * 3.0 + r * 13.0 + vnoise(sp * 0.8 + 4.0) * 7.0);
             let lobes = 0.78 + 0.07 * sin(ang * 7.0 + seed * 40.0) + 0.06 * sin(ang * 4.0 + seed * 77.0);
             var d = r / lobes + (n - 0.5) * 0.14;
@@ -186,15 +207,32 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 d = min(d, length(v.uv - vec2f(cos(da), sin(da)) * dr) / (0.03 + 0.045 * hash1(fi * 7.1)));
             }
             let a = smoothstep(1.0, 0.95, d);
-            o.col = vec4f(vec3f(1.0, 0.965, 0.89) - vec3f(0.03, 0.05, 0.08) * fold, a);
-            o.surf = vec4f(0.10 + 0.26 * sqrt(max(0.0, 1.0 - d)) + 0.06 * fold * smoothstep(1.0, 0.6, d), 0.55, 0.0, a);
+            let cream_base = select(vec3f(1.0, 0.965, 0.89), v.c.rgb, v.c.a > 0.5);
+            let ch_off = vec2f(hash1(seed * 17.0) - 0.5, hash1(seed * 29.0) - 0.5) * 0.24;
+            let ch_d = length(v.uv - ch_off);
+            let cherry = smoothstep(0.115, 0.085, ch_d);
+            let ch_glint = smoothstep(0.045, 0.01, length(v.uv - ch_off - vec2f(-0.035, -0.035))) * cherry;
+            var col = cream_base - vec3f(0.03, 0.05, 0.08) * fold;
+            col = mix(col, vec3f(0.76, 0.03, 0.05) + vec3f(0.9) * ch_glint, cherry);
+            o.col = vec4f(col, a);
+            let h_cream = 0.10 + 0.26 * sqrt(max(0.0, 1.0 - d)) + 0.06 * fold * smoothstep(1.0, 0.6, d);
+            o.surf = vec4f(mix(h_cream, 0.42, cherry), mix(0.58, 0.98, cherry), 0.0, a);
         }
-        case 15: { // dent: c = (depth, darkness)
-            let rr = r + (fbm(sp * 1.4) - 0.5) * 0.25;
-            let a = smoothstep(1.0, 0.8, rr) * smoothstep(1.0, 0.88, r); let bowl = max(0.0, 1.0 - rr * rr);
-            let web = 1.0 - smoothstep(0.0, 0.05, voronoi(sp * 1.9).x);
-            o.col = vec4f(mix(vec3f(0.10, 0.10, 0.12), vec3f(0.01), web), a * mix(v.c.y * bowl, 0.85, web));
-            o.surf = vec4f(-v.c.x * bowl - web * 0.05, 0.75, 0.0, a);
+        case 15: { // dent (c.z < 0.5) or Steamroller ribbed drum track (c.z > 0.5): c = (depth, darkness, track_mode)
+            if (v.c.z > 0.5) {
+                let box_a = smoothstep(1.0, 0.86, abs(v.uv.x)) * smoothstep(1.0, 0.84, abs(v.uv.y));
+                let ribs = 0.5 + 0.5 * sin(v.uv.x * 22.0);
+                let edge_tire = smoothstep(0.62, 0.78, abs(v.uv.y));
+                let tread = mix(ribs * 0.55, 0.85, edge_tire);
+                o.col = vec4f(vec3f(0.08, 0.08, 0.09), box_a * v.c.y * (0.45 + 0.55 * tread));
+                o.surf = vec4f(-v.c.x * (0.4 + 0.6 * tread), 0.55, 0.0, box_a);
+            } else {
+                let rr = r + (fbm(sp * 1.4) - 0.5) * 0.25;
+                let a = smoothstep(1.0, 0.8, rr) * smoothstep(1.0, 0.88, r); let bowl = max(0.0, 1.0 - rr * rr);
+                let web = 1.0 - smoothstep(0.0, 0.05, voronoi(sp * 1.9).x);
+                o.col = vec4f(mix(vec3f(0.10, 0.10, 0.12), vec3f(0.01), web), a * mix(v.c.y * bowl, 0.85, web));
+                o.surf = vec4f(-v.c.x * bowl - web * 0.05, 0.75, 0.0, a);
+            }
         }
         case 16: { // disc torn out by the plunger, showing the board behind
             let rr = r + (vnoise(vec2f(cos(ang), sin(ang)) * 5.0 + seed * 60.0) - 0.5) * 0.10;
@@ -235,17 +273,23 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 o.col = vec4f(c, max(a * 0.94, crumb * 0.88));
                 o.surf = vec4f(0.06 * crumb, 0.12, 0.0, max(a, crumb));
             } else if (mode == 1) {
+                // Vacuum transparency cutout with recessed inner shadow rim
                 let a = smoothstep(1.0, 0.78, r);
+                let rim = smoothstep(0.68, 0.94, r) * a;
                 let chk = (i32(floor(v.px.x / 14.0)) + i32(floor(v.px.y / 14.0))) & 1;
-                o.col = vec4f(select(vec3f(0.78), vec3f(0.95), chk == 0), a);
-                o.surf = vec4f(-0.08, 0.05, 0.0, a);
+                let base = select(vec3f(0.76), vec3f(0.94), chk == 0) * mix(1.0, 0.68, rim);
+                o.col = vec4f(base, a);
+                o.surf = vec4f(mix(-0.18, -0.02, rim), 0.08, 0.0, a);
             } else if (mode == 2) {
-                // Authentic Windows 10/11 Blue Screen of Death with real Segoe UI text & QR code (cells 10..12 of t_extra)!
+                // Authentic Windows 10/11 Blue Screen of Death with glitch-row tearing, scanlines & glow!
                 let b = smoothstep(1.0, 0.992, max(abs(v.uv.x), abs(v.uv.y)));
-                let q = v.uv * 0.5 + 0.5;
+                let row = floor(v.uv.y * 34.0);
+                let tear = (hash1(row + seed * 19.0) - 0.5) * 0.075 * step(0.88, hash1(row * 3.1 + seed));
+                let q = vec2f(clamp(v.uv.x * 0.5 + 0.5 + tear, 0.0, 1.0), v.uv.y * 0.5 + 0.5);
                 let ink = textureSampleLevel(t_extra, smp, vec2f((10.0 + q.x * 2.0) / 12.0, q.y), 0.0).r;
-                o.col = vec4f(mix(vec3f(0.0, 0.47, 0.84), vec3f(1.0, 1.0, 1.0), ink), b * 0.99);
-                o.surf = vec4f(0.0, 0.05, 0.0, b);
+                let scan = 0.94 + 0.06 * sin(v.px.y * 1.5);
+                o.col = vec4f(mix(vec3f(0.0, 0.47, 0.84), vec3f(1.0, 1.0, 1.0), ink) * scan, b * 0.99);
+                o.surf = vec4f(0.0, 0.08, 0.45 * b, b);
             } else if (mode == 3) {
                 // Crisp 4-sided directional 3D bevelled Tetris block
                 let d = max(abs(v.uv.x), abs(v.uv.y));
@@ -258,11 +302,26 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 c = mix(c, v.c.rgb * 0.38, bot_right * 0.85);
                 o.col = vec4f(c, a * 0.98);
                 o.surf = vec4f(mix(0.22, 0.04, max(top_left, bot_right)), 0.90, 0.0, a);
+            } else if (mode == 4) {
+                // Retro neon-blue Pac-Man arcade tunnel with occasional glowing yellow pellet dot
+                let a = smoothstep(1.0, 0.84, r);
+                let rim = smoothstep(0.72, 0.88, r) * smoothstep(1.0, 0.88, r);
+                let dot_m = smoothstep(0.18, 0.12, r) * step(0.70, hash1(seed * 41.0));
+                var c = mix(vec3f(0.01, 0.01, 0.03), vec3f(0.14, 0.36, 1.0), rim * 0.92);
+                c = mix(c, vec3f(1.0, 0.92, 0.22), dot_m);
+                o.col = vec4f(c, a);
+                o.surf = vec4f(-0.35, 0.25, max(rim * 0.85, dot_m * 1.1), a);
             } else {
-                // Clean solid black arcade chomp circle (Pac-Man)
-                let a = smoothstep(1.0, 0.85, r);
-                o.col = vec4f(vec3f(0.01, 0.01, 0.02), a);
-                o.surf = vec4f(-0.35, 0.1, 0.0, a);
+                // MCU Blip Voronoi ash-void with glowing amber-gold dissolution rim (Gauntlet)
+                let v_c = voronoi(sp * 5.2 + seed * 17.0);
+                let rr = r + (v_c.x - 0.35) * 0.42;
+                let a = smoothstep(0.95, 0.72, rr) * smoothstep(1.0, 0.86, r);
+                let rim = smoothstep(0.58, 0.82, rr) * a;
+                let flake = smoothstep(0.22, 0.08, v_c.x) * a;
+                var c = mix(vec3f(0.03, 0.025, 0.03), vec3f(0.18, 0.14, 0.10), flake * 0.7);
+                c = mix(c, vec3f(1.0, 0.72, 0.24), rim * 0.9);
+                o.col = vec4f(c, a * 0.96);
+                o.surf = vec4f(mix(-0.28, 0.06, rim), 0.35, rim * 1.15, a);
             }
         }
         case 19: { // glowing portal oval / keyhole / acid melt ring: c.rgb = color, c.w = 0 portal, 1 keyhole, 2 acid burn
@@ -382,24 +441,26 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
             let h = select(-0.16 * crack, 0.14 + 0.22 * bevel + 0.05 * rim, head > 0.5);
             o.surf = vec4f(h, mix(0.25 * crack, 0.98, head), 0.0, max(head, crack));
         }
-        case 22: { // paint texture: c.w = 0 aerosol spray mist, c.w = 1 wide paint roller band
-            let mode = i32(v.c.w + 0.5);
-            if (mode == 0) {
-                let mist = pow(max(1e-4, 1.0 - r), 1.8) * step(r, 1.0);
-                let dots = smoothstep(0.25, 0.85, hash2(floor(v.px * 0.8) + seed * 50.0) + mist * 0.75);
-                let a = mist * dots * 0.65;
+        case 22: { // paint texture: c.w < 0.5 aerosol spray mist, c.w >= 0.5 wide paint roller band (wetness = c.w - 1.0)
+            if (v.c.w < 0.5) {
+                // Organic Voronoi/noise aerosol mist droplets (no grid artifacts) + wet glossy center
+                let mist = pow(max(1e-4, 1.0 - r), 1.65) * step(r, 1.0);
+                let drop = 1.0 - smoothstep(0.08, 0.36, voronoi(sp * 11.0 + seed * 37.0).x);
+                let fine = vnoise(v.px * 0.55 + seed * 71.0);
+                let a = mist * clamp(0.45 + 0.55 * max(drop, fine), 0.0, 1.0) * 0.72;
                 o.col = vec4f(v.c.rgb, a);
-                o.surf = vec4f(0.02, 0.35, 0.0, a);
+                o.surf = vec4f(0.025 * mist, mix(0.25, 0.75, mist), 0.0, a);
             } else {
-                // Dry-brush fbm edge stippling & micro-nap paint roller texture
-                let dry = (fbm(vec2f(v.uv.x * 4.5 + seed * 13.0, v.uv.y * 14.0)) - 0.5) * 0.22;
+                // Dry-brush fbm edge stippling & micro-nap paint roller texture (wetness in c.w)
+                let wet = clamp(v.c.w - 1.0, 0.25, 1.0);
+                let dry = (fbm(vec2f(v.uv.x * 4.5 + seed * 13.0, v.uv.y * 14.0)) - 0.5) * 0.24;
                 let edge_x = smoothstep(1.0, 0.78, abs(v.uv.x) + dry * 0.55);
                 let edge_y = smoothstep(1.0, 0.76, abs(v.uv.y) + dry);
                 let edge = edge_x * edge_y * smoothstep(1.0, 0.94, max(abs(v.uv.x), abs(v.uv.y)));
                 let nap = 0.76 + 0.24 * vnoise(v.px * 0.42) + 0.08 * (fbm(v.px * 0.15) - 0.5);
-                let stipple = smoothstep(0.18, 0.72, edge + 0.35 * vnoise(v.px * 0.65));
+                let stipple = smoothstep(mix(0.55, 0.15, wet), 0.78, edge + 0.38 * vnoise(v.px * 0.65));
                 o.col = vec4f(v.c.rgb * nap, edge * stipple * 0.94);
-                o.surf = vec4f(0.045 * nap, 0.52, 0.0, edge * stipple);
+                o.surf = vec4f(0.045 * nap, 0.52 * wet, 0.0, edge * stipple);
             }
         }
         case 23: { // glowing tapered plasma slash (c.w=0) or 2-octave forked lightning bolt (c.w=1)

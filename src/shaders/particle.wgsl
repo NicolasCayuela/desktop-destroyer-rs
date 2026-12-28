@@ -54,8 +54,9 @@ fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down
     let nxy = rot(n0.xy, ang); let n = vec3f(nxy.x, -nxy.y, n0.z);
     let r = reflect(vec3f(0.0, 0.0, -1.0), n);
     let sky = 0.25 + 0.75 * smoothstep(-0.3, 0.9, r.y) + 1.4 * pow(max(dot(r, KEY), 0.0), 14.0);
-    let sp = pow(max(dot(r, KEY), 0.0), 70.0) * 1.8;
-    return mix(base * (0.32 + 0.85 * max(dot(n, KEY), 0.0)) + sky * 0.05, base * sky, metal) + sp;
+    let sp = pow(max(dot(r, KEY), 0.0), mix(36.0, 80.0, metal)) * mix(0.22, 1.75, metal);
+    let sp_col = mix(vec3f(1.0), base, metal * 0.85);
+    return mix(base * (0.32 + 0.85 * max(dot(n, KEY), 0.0)) + sky * 0.05, base * sky, metal) + sp_col * sp;
 }
 @fragment fn fs(v: V) -> @location(0) vec4f { // premultiplied
     let r = length(v.uv); let life = v.b.w; let seed = v.b.z; let uv = v.uv;
@@ -93,7 +94,7 @@ fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down
             var c = mix(vec3f(0.95, 0.20, 0.02), vec3f(1.0, 0.62, 0.08), smoothstep(0.0, 0.5, hot));
             c = mix(c, vec3f(1.0, 0.95, 0.55), smoothstep(0.45, 1.0, hot));
             let glow = vec3f(0.9, 0.32, 0.06) * pow(max(0.0, 1.0 - r), 2.0) * 0.22 * fade;
-            return vec4f(c * d + glow, d * 0.80);
+            return vec4f(c * d + glow, d * mix(0.45, 0.14, hot));
         }
         case 4: { // ray traced drop of paint
             let wob = 1.0 + 0.12 * sin(atan2(uv.y, uv.x) * 3.0 + life * 20.0);
@@ -118,31 +119,46 @@ fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down
             let c = mix(vec3f(0.05, 0.02, 0.01), lit(n, base, 0.0, v.b.x), cover);
             return vec4f(gam(c), 1.0) * max(leg, cover);
         }
-        case 6: { // smoke (with soft circular guard to prevent square quad clipping)
-            let n = fbm(uv * 1.8 + vec2f(seed * 30.0, G.time * 0.5));
+        case 6: { // 3D volume-lit smoke (2-tap directional shading toward KEY)
+            let p_n = uv * 1.8 + vec2f(seed * 30.0, G.time * 0.5);
+            let n = fbm(p_n);
+            let n_lit = fbm(p_n + vec2f(KEY.x, -KEY.y) * 0.35);
+            let shade = clamp(0.68 + 0.65 * (n - n_lit) + 0.35 * n, 0.35, 1.28);
             let a = smoothstep(1.0, 0.1, r + (n - 0.5) * 0.9) * smoothstep(1.0, 0.72, r) * sin(clamp(life, 0.0, 1.0) * 3.14159) * v.c.w;
-            return vec4f(v.c.rgb * (0.6 + 0.7 * n), 1.0) * a;
+            return vec4f(v.c.rgb * shade, 1.0) * a;
         }
-        case 7: { // spark
-            let a = smoothstep(1.0, 0.0, length(uv * vec2f(1.0, 1.4))) * (1.0 - life);
-            return vec4f(mix(v.c.rgb, vec3f(1.0), a * a) * a, a * 0.3);
+        case 7: { // tapered comet spark (pure additive glow)
+            let head = smoothstep(-0.95, 0.55, uv.x);
+            let w = mix(0.28, 0.92, head);
+            let a = smoothstep(1.0, 0.0, length(vec2f(uv.x, uv.y / max(w, 0.12)))) * (1.0 - life);
+            let c = mix(v.c.rgb, vec3f(1.0, 0.98, 0.92), clamp(a * head * 1.25, 0.0, 1.0));
+            return vec4f(c * a * 1.15, 0.0);
         }
-        case 8: { // muzzle flash
+        case 8: { // muzzle flash (smooth integer-harmonic star)
             let ang = atan2(uv.y, uv.x);
-            let star = 0.35 + 0.65 * pow(abs(cos(ang * 2.5 + seed * 6.0)), 3.0);
+            let star = 0.35 + 0.65 * pow(abs(cos(ang * 3.0 + seed * 6.0)), 3.0);
             let k = max(0.0, 1.0 - r / star) * (1.0 - life);
-            return vec4f(mix(vec3f(1.0, 0.45, 0.08), vec3f(1.0, 0.97, 0.75), smoothstep(0.1, 0.5, k)) * smoothstep(0.0, 0.25, k), smoothstep(0.1, 0.5, k) * 0.8);
+            return vec4f(mix(vec3f(1.0, 0.45, 0.08), vec3f(1.0, 0.97, 0.75), smoothstep(0.1, 0.5, k)) * smoothstep(0.0, 0.25, k), smoothstep(0.1, 0.5, k) * 0.75);
         }
-        case 9: { // phaser / ray / tool beam with smooth horizontal end-cap fade
-            let y = uv.y + (vnoise(vec2f(uv.x * 14.0 + G.time * 40.0, seed * 9.0)) - 0.5) * 0.22;
+        case 9: { // phaser / ray / tool beam with length-consistent noise & end-cap fade
+            let freq = max(v.c.w, 1.0) * 3.4;
+            let y = uv.y + (vnoise(vec2f(uv.x * freq + G.time * 40.0, seed * 9.0)) - 0.5) * 0.22;
             let cap = smoothstep(1.0, 0.78, abs(uv.x));
             let f = (1.0 - life) * cap; let core = exp(-y * y * 90.0) * f; let halo = exp(-y * y * 11.0) * f * (1.0 - smoothstep(0.7, 1.0, abs(y)));
-            return vec4f(v.c.rgb * halo * 0.8 + vec3f(1.0) * core, core * 0.9);
+            return vec4f(v.c.rgb * halo * 0.8 + vec3f(1.0) * core, core * 0.85);
         }
-        case 10: { // water
-            let m = 1.0 - dot(uv, uv); let a = smoothstep(0.0, 0.3, m);
-            let n = normalize(vec3f(uv, sqrt(max(m, 0.02))));
-            return vec4f(gam(lit(n, vec3f(0.25, 0.5, 0.65), 0.35, v.b.x)), 0.7) * a * 0.75 * (1.0 - life * life);
+        case 10: { // clear refractive water droplet with Fresnel rim & sharp specular glint (premultiplied alpha)
+            let m = 1.0 - dot(uv, uv); let edge = smoothstep(0.0, 0.28, m);
+            let nz = sqrt(max(m, 0.02));
+            let n = normalize(vec3f(uv, nz));
+            let fres = pow(1.0 - nz, 2.4);
+            let nxy = rot(n.xy, v.b.x);
+            let wn = vec3f(nxy.x, -nxy.y, n.z);
+            let spec = pow(max(dot(reflect(vec3f(0.0, 0.0, -1.0), wn), KEY), 0.0), 96.0);
+            let fade = edge * (1.0 - life * life);
+            let alpha = fade * (0.20 + 0.52 * fres);
+            let rgb = vec3f(0.68, 0.88, 1.0) * alpha + vec3f(1.0) * spec * fade * 1.1;
+            return vec4f(rgb, alpha);
         }
         case 11: { // soft glow
             let k = pow(max(0.0, 1.0 - r), 2.2) * (1.0 - life);
