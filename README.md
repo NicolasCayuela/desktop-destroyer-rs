@@ -1,3 +1,7 @@
+> [!WARNING]
+> # 🚧 WORK IN PROGRESS 🚧
+> **This project is actively under heavy development and currently has many rough edges, bugs, and unfinished features.**
+
 <img src="assets/logo.png" width="128" align="right" alt="Logo: a hammer smashing a screen">
 
 # Desktop Destroyer
