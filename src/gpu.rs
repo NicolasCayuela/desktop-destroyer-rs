@@ -478,7 +478,8 @@ impl Gpu {
             [&self.canvas.albedo, &self.canvas.surf, &self.dummy, &self.atlas],
         );
         self.held = None;
-        self.sheets.clear();
+        // Keep the title screen's 80-icon sheet (key 300) cached in VRAM so Esc returns instantaneously!
+        self.sheets.retain(|s| s.key == 300);
     }
 
     /// Replace the UI texture and rebind it immediately so switching tabs keeps the damaged desktop.

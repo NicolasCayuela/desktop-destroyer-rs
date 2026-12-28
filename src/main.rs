@@ -95,6 +95,9 @@ struct App {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     gpu: Gpu,
+    fonts: text::Fonts,
+    /// Cached CPU-rasterized title launcher texture `(w, h, image)` so returning via Esc is instant.
+    title_panel: Option<(u32, u32, Image)>,
     audio: Option<audio::Audio>,
     /// None while the title window is showing.
     game: Option<Game>,
@@ -170,11 +173,13 @@ impl App {
             view_formats: vec![],
         };
         surface.configure(&gpu.device, &config);
-        gpu.set_panel(&fonts.intro(config.width, config.height));
+        let intro_img = fonts.intro(config.width, config.height);
+        gpu.set_panel(&intro_img);
+        let title_panel = Some((config.width, config.height, intro_img));
         gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
         let audio = audio::Audio::new().map_err(|e| eprintln!("sound disabled: {e}")).ok();
         let now = Instant::now();
-        Ok(Self { window, surface, config, gpu, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
+        Ok(Self { window, surface, config, gpu, fonts, title_panel, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
     }
 
     fn title_hover(&self) -> Option<(usize, [f32; 4])> {
@@ -237,6 +242,17 @@ impl App {
         Ok(())
     }
 
+    fn set_title_panel(&mut self, w: u32, h: u32) {
+        let reuse = matches!(&self.title_panel, Some((pw, ph, _)) if *pw == w && *ph == h);
+        if !reuse {
+            let img = self.fonts.intro(w, h);
+            self.title_panel = Some((w, h, img));
+        }
+        if let Some((_, _, img)) = &self.title_panel {
+            self.gpu.set_panel(img);
+        }
+    }
+
     fn return_to_title(&mut self) -> Result<(), String> {
         if let Some(g) = self.game.take() {
             self.title_tab = g.tab;
@@ -260,8 +276,11 @@ impl App {
         self.surface.configure(&self.gpu.device, &self.config);
         let l = text::TitleLayout::new(self.config.width, self.config.height);
         self.title_scroll = l.section_scroll(self.title_tab);
-        self.gpu.set_panel(&text::Fonts::load()?.intro(self.config.width, self.config.height));
-        self.gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
+        if let Some((pw, ph, img)) = &self.title_panel {
+            if *pw == self.config.width && *ph == self.config.height {
+                self.gpu.set_panel(img);
+            }
+        }
         self.show_cursor();
         self.stale = true;
         Ok(())
@@ -372,8 +391,7 @@ impl App {
                     }
                     let l = text::TitleLayout::new(s.width, s.height);
                     self.title_scroll = self.title_scroll.clamp(0.0, l.max_scroll);
-                    self.gpu.set_panel(&text::Fonts::load()?.intro(s.width, s.height));
-                    self.gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
+                    self.set_title_panel(s.width, s.height);
                 }
             }
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
