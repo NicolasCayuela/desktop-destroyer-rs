@@ -130,6 +130,8 @@ struct App {
     desktop_shot: Option<Image>,
     /// Freeze-frame photo mode toggled with `Space` in-game.
     paused: bool,
+    /// Global audio mute toggled with `M` in-game.
+    muted: bool,
     audio: Option<audio::Audio>,
     /// None while the title window is showing.
     game: Option<Game>,
@@ -216,7 +218,7 @@ impl App {
         gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
         let audio = audio::Audio::new().map_err(|e| eprintln!("sound disabled: {e}")).ok();
         let now = Instant::now();
-        Ok(Self { window, surface, config, gpu, fonts, title_panel, menu_panels: [None, None, None, None], menu_cell: 0.0, picker_open: false, desktop_shot: None, paused: false, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
+        Ok(Self { window, surface, config, gpu, fonts, title_panel, menu_panels: [None, None, None, None], menu_cell: 0.0, picker_open: false, desktop_shot: None, paused: false, muted: false, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
     }
 
     fn picker_size(&self) -> (u32, u32) {
@@ -470,11 +472,15 @@ impl App {
                     g.step(dt / n);
                     loops = g.sim.loops;
                 }
-                if !self.focused {
+                if !self.focused || self.muted {
                     loops = Default::default();
                 }
                 if let Some(a) = &self.audio {
-                    a.update(&g.sim.sfx, &loops);
+                    if self.muted {
+                        a.update(&[], &Default::default());
+                    } else {
+                        a.update(&g.sim.sfx, &loops);
+                    }
                 }
                 g.sim.sfx.clear();
                 g.frame(dt)
@@ -560,6 +566,16 @@ impl App {
                 }
                 if code == KeyCode::Space && !self.picker_open && self.game.is_some() {
                     self.paused = !self.paused;
+                    self.stale = true;
+                    return Ok(true);
+                }
+                if code == KeyCode::KeyM && !self.picker_open && self.game.is_some() {
+                    self.muted = !self.muted;
+                    if self.muted
+                        && let Some(a) = &self.audio
+                    {
+                        a.update(&[], &Default::default());
+                    }
                     self.stale = true;
                     return Ok(true);
                 }

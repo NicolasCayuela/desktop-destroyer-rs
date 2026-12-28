@@ -272,8 +272,8 @@ impl Fonts {
         text(
             &mut img,
             &self.sans,
-            "Esc = tools  |  R = reset  |  Space = pause  |  S = screenshot",
-            u * 0.40,
+            "Esc = tools | R = reset | Space = pause | S = shot | M = mute",
+            u * 0.37,
             notif_w as f32 * 0.5,
             notif_y as f32 + u * 0.68,
             0.5,

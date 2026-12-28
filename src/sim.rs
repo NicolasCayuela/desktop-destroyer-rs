@@ -1242,6 +1242,33 @@ impl Sim {
                         p.vel[0] *= drag;
                         p.vel[1] *= drag;
                         self.kill_termites(p.pos[0], p.pos[1], 1.6);
+                        // Sliding heavy cast-iron anvil plows through standing bowling pins!
+                        if spd > 1.8 {
+                            let mut hit_pin = false;
+                            let mut remaining = 0usize;
+                            for j in 0..self.props.len() {
+                                if j != i
+                                    && let PropKind::Pin { knocked: false } = self.props[j].kind
+                                {
+                                    let d = (self.props[j].pos[0] - p.pos[0]).hypot(self.props[j].pos[1] - p.pos[1]);
+                                    if d < 1.85 * u {
+                                        hit_pin = true;
+                                        self.props[j].kind = PropKind::Pin { knocked: true };
+                                        self.props[j].age = 0.0;
+                                        self.props[j].vel = [p.vel[0] * 1.1 + self.rng.s() * 6.0, p.vel[1] * 1.1 - 8.0];
+                                        self.props[j].roll = [0.0, self.rng.s() * 14.0];
+                                    } else {
+                                        remaining += 1;
+                                    }
+                                }
+                            }
+                            if hit_pin {
+                                self.play(Sfx::Pins, 0.9, p.pos[0]);
+                                if remaining == 0 {
+                                    self.trigger_bowling_clear();
+                                }
+                            }
+                        }
                         if spd > 1.2 && self.rng.f() < dt * 14.0 {
                             self.sparks(p.pos[0], p.pos[1] + 0.5 * u, 2, 7.0, [1.0, 0.78, 0.35, 1.0]);
                         }
@@ -1705,6 +1732,28 @@ impl Sim {
                                     if (bx * bx + by * by) <= 5 {
                                         self.mark(18, p.pos[0] + bx as f32 * 0.9 * u, p.pos[1] + by as f32 * 0.9 * u, [0.48, 0.48], 0.0, [0.08, 0.08, 0.09, 3.0]);
                                     }
+                                }
+                            }
+                        } else if tool == TNT_CRATE {
+                            // Crash Bandicoot TNT domino chain-ignition of nearby TNT crates + wood splinters!
+                            let fuse = Self::timed_fuse(TNT_CRATE);
+                            for other in &mut self.props {
+                                if matches!(other.kind, PropKind::Timed(TNT_CRATE))
+                                    && (other.pos[0] - p.pos[0]).hypot(other.pos[1] - p.pos[1]) < 9.0 * u
+                                {
+                                    other.age = other.age.max(fuse - 0.22);
+                                }
+                            }
+                            for _ in 0..16 {
+                                let s = self.rng.range(0.12, 0.28);
+                                self.debris(Kind::Splinter, p.pos[0], p.pos[1], s);
+                            }
+                        } else if tool == C4_BOMB {
+                            // Counter-Strike cascading C4 chain detonation across all planted C4s!
+                            let fuse = Self::timed_fuse(C4_BOMB);
+                            for other in &mut self.props {
+                                if matches!(other.kind, PropKind::Timed(C4_BOMB)) {
+                                    other.age = other.age.max(fuse - 0.18);
                                 }
                             }
                         } else if tool == HOLY_GRENADE {
@@ -2703,17 +2752,39 @@ impl Sim {
                 self.props.push(Prop { kind: PropKind::Rover(SNOWBALL), pos: [x, y], vel: v, age: 0.0, roll: [0.0; 2], travelled: 0.0 });
                 self.mark(17, x, y, [1.4, 1.4], 0.0, [0.0; 4]);
             }
-            KATANA | SCISSORS if input.left => {
+            KATANA if input.left => {
+                // Fast-flick razor-sharp Iaijutsu steel slash + glowing silver glint beam + cross-cut on rapid flicks!
                 let [lx, ly] = self.last;
                 let d = (x - lx).hypot(y - ly);
                 if click || d > 1.0 {
-                    if click {
-                        self.play(if self.tool == KATANA { Sfx::Slash } else { Sfx::Snip }, 0.9, x);
+                    if click { self.play(Sfx::Slash, 0.95, x); }
+                    self.kill_termites(x, y, 1.8);
+                    let a = (y - ly).atan2(x - lx);
+                    self.mark(9, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.28, 0.14], a, [0.032, 0.50, 0.0, 0.0]);
+                    if d > 1.1 * u {
+                        let mut glint = self.spawn(Kind::Beam, [(x + lx) * 0.5, (y + ly) * 0.5, 0.6], 0.10, 0.16);
+                        glint.rot = a;
+                        glint.color = [0.88, 0.96, 1.0, (d / u).clamp(1.2, 6.0)];
+                        self.push(glint);
+                    }
+                    self.sparks(x, y, 5, 14.0, [0.90, 0.96, 1.0, 1.0]);
+                }
+            }
+            SCISSORS if input.left => {
+                // Rhythmic snip-snip cutting fluttering desktop paper scraps along the drag path!
+                let [lx, ly] = self.last;
+                let d = (x - lx).hypot(y - ly);
+                if click || d > 2.0 {
+                    if click || self.cooldown <= 0.0 {
+                        self.cooldown = 0.16;
+                        self.play(Sfx::Snip, 0.85, x);
                     }
                     self.kill_termites(x, y, 1.5);
-                    let w = if self.tool == KATANA { 0.035 } else { 0.060 };
-                    self.mark(9, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.18, 0.16], (y - ly).atan2(x - lx), [w, 0.45, 0.0, 0.0]);
-                    self.sparks(x, y, 4, 10.0, [0.9, 0.95, 1.0, 1.0]);
+                    self.mark(9, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.16, 0.16], (y - ly).atan2(x - lx), [0.058, 0.42, 0.0, 0.0]);
+                    if self.rng.f() < 0.45 {
+                        let s = self.rng.range(0.14, 0.30);
+                        self.debris(Kind::Shard, x, y, s);
+                    }
                 }
             }
             DRILL if input.left => {
@@ -3648,6 +3719,11 @@ impl Sim {
                     let arc = 3.2 * (k * PI).sin();
                     make(tool, p.pos, [0.5, anim + p.roll[0], if tool == PIE { 1.0 } else { 0.0 }, arc])
                 }
+                PropKind::Timed(TNT_CRATE) => {
+                    // Crash Bandicoot 3-2-1 hopping countdown bounce!
+                    let hop = 0.55 * (p.age * 9.5).sin().abs();
+                    make(TNT_CRATE, p.pos, [1.0, anim, 0.0, hop])
+                }
                 PropKind::Timed(tool) => make(tool, p.pos, [1.0, anim, 0.0, 0.0]),
                 PropKind::Zombie => {
                     // Use pure skeletal Walk animation without extra cartoon lift/waddle distortion
@@ -3920,5 +3996,23 @@ mod tests {
             s.step(1.0 / 60.0, Input { mouse: [200.0 + i as f32 * 8.0, 240.0], left: true }, true);
         }
         assert!(s.particles.iter().any(|p| p.kind == Kind::Fire), "blades of chaos should ignite lingering flames");
+    }
+
+    #[test]
+    fn tnt_crates_explode_in_domino_chain() {
+        let mut s = sim();
+        s.select(TNT_CRATE);
+        lift(&mut s);
+        hold(&mut s, [240.0, 240.0], 0.05);
+        for _ in 0..45 {
+            s.step(1.0 / 60.0, Input::default(), true);
+        }
+        lift(&mut s);
+        hold(&mut s, [310.0, 240.0], 0.05);
+        for _ in 0..110 {
+            s.step(1.0 / 60.0, Input::default(), true);
+        }
+        assert!(s.props.is_empty(), "domino chain should detonate both TNT crates");
+        assert!(s.sfx.iter().filter(|e| e.0 == Sfx::Boom).count() >= 2);
     }
 }
