@@ -341,6 +341,8 @@ pub struct Sim {
     /// Current 10-pin bowling rack center (moves to a fresh random spot after each frame) & throw count.
     pin_rack: [f32; 2],
     bowling_throw: u8,
+    /// Animated celebration banner `(0 = Strike, 1 = Spare, remaining_seconds)`.
+    pub banner: Option<(u8, f32)>,
     /// Pack-a-Punch upgraded state (toggled with `P` for Porter's X2 Ray Gun / Zeus Cannon!).
     pub pap: bool,
     /// Outputs, drained by the host every frame.
@@ -409,6 +411,7 @@ impl Sim {
             dandelions: Vec::new(),
             pin_rack: [w as f32 * 0.5, h as f32 * 0.24],
             bowling_throw: 0,
+            banner: None,
             pap: false,
             decals: Vec::new(),
             sfx: Vec::new(),
@@ -483,6 +486,17 @@ impl Sim {
                     travelled: 0.0,
                 });
             }
+        }
+    }
+
+    fn trigger_bowling_clear(&mut self) {
+        let u = self.u;
+        let is_strike = self.bowling_throw <= 1;
+        self.banner = Some((if is_strike { 0 } else { 1 }, 2.4));
+        self.play(if is_strike { Sfx::Strike } else { Sfx::Spare }, 1.0, self.pin_rack[0]);
+        let col = if is_strike { [1.0, 0.88, 0.15, 1.0] } else { [0.25, 1.0, 0.52, 1.0] };
+        for k in 0..5 {
+            self.sparks(self.pin_rack[0] + (k as f32 - 2.0) * 2.2 * u, self.pin_rack[1], 16, 22.0, col);
         }
     }
 
@@ -911,6 +925,7 @@ impl Sim {
             || !self.decals.is_empty()
             || self.was_left
             || self.gesture.is_some()
+            || self.banner.is_some()
             || self.press > 0.002
             || self.firing + self.hole + self.shake + self.zap.1 + self.blast.1 > 0.0
             || self.cooldown > 0.0
@@ -1219,20 +1234,22 @@ impl Sim {
                         p.pos[0] += p.vel[0] * u * dt;
                         p.pos[1] += p.vel[1] * u * dt;
                         p.roll[0] += p.roll[1] * dt;
-                        // Pin-to-pin chain knockdowns!
+                        // Pin-to-pin chain knockdowns (realistic momentum transfer: slow edge hits stop at 1-3 pins, fast pocket hits chain to 10!)
+                        let pspd = p.vel[0].hypot(p.vel[1]);
                         let mut hit_pin = false;
                         let mut remaining = 0usize;
                         for j in 0..self.props.len() {
                             if j != i {
                                 if let PropKind::Pin { knocked: false } = self.props[j].kind {
                                     let d = (self.props[j].pos[0] - p.pos[0]).hypot(self.props[j].pos[1] - p.pos[1]);
-                                    if d < 1.35 * u {
+                                    if d < 1.08 * u && pspd > 7.5 {
                                         hit_pin = true;
                                         self.props[j].kind = PropKind::Pin { knocked: true };
                                         self.props[j].age = 0.0;
                                         let dir = (self.props[j].pos[1] - p.pos[1]).atan2(self.props[j].pos[0] - p.pos[0]);
-                                        self.props[j].vel = [dir.cos() * 20.0 + self.rng.s() * 5.0, dir.sin() * 20.0 - 9.0];
-                                        self.props[j].roll = [0.0, self.rng.s() * 14.0];
+                                        let nspd = (pspd * 0.68).clamp(8.0, 26.0);
+                                        self.props[j].vel = [dir.cos() * nspd + self.rng.s() * 3.5, dir.sin() * nspd - 6.5];
+                                        self.props[j].roll = [0.0, self.rng.s() * (nspd * 0.7)];
                                     } else {
                                         remaining += 1;
                                     }
@@ -1242,10 +1259,7 @@ impl Sim {
                         if hit_pin {
                             self.play(Sfx::Pins, 0.85, p.pos[0]);
                             if remaining == 0 {
-                                self.play(Sfx::Strike, 1.0, self.w * 0.5);
-                                for k in 0..5 {
-                                    self.sparks(self.w * (0.25 + 0.12 * k as f32), self.h * 0.25, 16, 22.0, [1.0, 0.88, 0.15, 1.0]);
-                                }
+                                self.trigger_bowling_clear();
                             }
                         }
                     }
@@ -1578,20 +1592,22 @@ impl Sim {
                         self.sparks(out[0], out[1], 12, 14.0, [1.0, 0.55, 0.15, 1.0]);
                     }
                     p.travelled += v * dt;
-                    // Check bowling ball collisions against standing bowling pins!
+                    // Check bowling ball collisions against standing bowling pins (realistic glancing vs pocket hits -> 1 to 10 pins!)
                     let mut hit_any = false;
                     let mut remaining = 0usize;
                     for j in 0..self.props.len() {
                         if let PropKind::Pin { knocked: false } = self.props[j].kind {
                             let d = (self.props[j].pos[0] - p.pos[0]).hypot(self.props[j].pos[1] - p.pos[1]);
-                            if d < 1.95 * u {
+                            if d < 1.28 * u {
                                 hit_any = true;
                                 self.props[j].kind = PropKind::Pin { knocked: true };
                                 self.props[j].age = 0.0;
                                 let dir = (self.props[j].pos[1] - p.pos[1]).atan2(self.props[j].pos[0] - p.pos[0]);
-                                let spd = (v * 0.85).clamp(14.0, 34.0);
-                                self.props[j].vel = [dir.cos() * spd + self.rng.s() * 6.0, dir.sin() * spd - 10.0];
-                                self.props[j].roll = [0.0, self.rng.s() * 14.0];
+                                // Central hit = violent scatter (chain to 10); glancing edge hit = gentle wobble/tip (1-3 pins)
+                                let centrality = (1.0 - d / (1.32 * u)).clamp(0.22, 1.0);
+                                let spd = (v * (0.42 + 0.65 * centrality)).clamp(6.0, 34.0);
+                                self.props[j].vel = [dir.cos() * spd + self.rng.s() * 4.0, dir.sin() * spd - (4.0 + 7.0 * centrality)];
+                                self.props[j].roll = [0.0, self.rng.s() * (5.0 + 16.0 * centrality)];
                             } else {
                                 remaining += 1;
                             }
@@ -1601,12 +1617,7 @@ impl Sim {
                         self.play(Sfx::Pins, 1.0, p.pos[0]);
                         self.shake = self.shake.max(0.35);
                         if remaining == 0 {
-                            let is_strike = self.bowling_throw <= 1;
-                            self.play(if is_strike { Sfx::Strike } else { Sfx::Spare }, 1.0, self.pin_rack[0]);
-                            let col = if is_strike { [1.0, 0.88, 0.15, 1.0] } else { [0.25, 1.0, 0.52, 1.0] };
-                            for k in 0..5 {
-                                self.sparks(self.pin_rack[0] + (k as f32 - 2.0) * 2.2 * u, self.pin_rack[1], 16, 22.0, col);
-                            }
+                            self.trigger_bowling_clear();
                         }
                     }
                     if p.travelled > 0.55 && !slow {
@@ -2034,6 +2045,9 @@ impl Sim {
         self.press += (goal - self.press) * (1.0 - (-speed * dt).exp());
         self.cooldown -= dt;
         self.firing = (self.firing - dt / 0.3).max(0.0);
+        if let Some((kind, t)) = self.banner {
+            self.banner = if t > dt { Some((kind, t - dt)) } else { None };
+        }
         if dt > 0.0 {
             let k = 1.0 - (-18.0 * dt).exp();
             for i in 0..2 {
@@ -2212,8 +2226,13 @@ impl Sim {
                 }
             }
             BOWLING => {
-                // Keep pins ALWAYS visible while Bowling is active; auto re-rack at a new random spot once cleared!
+                // Keep pins ALWAYS visible while Bowling is active; auto re-rack at a new random spot after a frame finishes!
+                let has_ball = self.props.iter().any(|p| matches!(p.kind, PropKind::Ball));
                 if !self.props.iter().any(|p| matches!(p.kind, PropKind::Pin { .. })) {
+                    self.rack_pins();
+                } else if self.bowling_throw >= 2 && !has_ball && self.cooldown <= -0.6 {
+                    // After 2 balls with pins left standing, reset cleanly to a new random rack!
+                    self.props.retain(|p| !matches!(p.kind, PropKind::Pin { .. }));
                     self.rack_pins();
                 }
                 self.hidden = self.cooldown > 0.0;
@@ -2224,15 +2243,13 @@ impl Sim {
                     self.bowling_throw = self.bowling_throw.saturating_add(1);
                     self.cooldown = 0.6;
                     self.hidden = true;
+                    // Pure manual aiming: flick direction & speed, or straight up if stationary (ZERO auto-aim!)
                     let mut v = self.speed;
                     let n = v[0].hypot(v[1]);
-                    if n < 6.0 {
-                        let dx = self.pin_rack[0] - x;
-                        let dy = self.pin_rack[1] - y;
-                        let d = dx.hypot(dy).max(1.0);
-                        v = [dx / d * 28.0, dy / d * 28.0];
+                    if n < 3.0 {
+                        v = [0.0, -28.0];
                     } else {
-                        let k = n.clamp(18.0, 42.0) / n;
+                        let k = n.clamp(14.0, 44.0) / n;
                         v = [v[0] * k, v[1] * k];
                     }
                     self.play(Sfx::Smash(2), 0.8, x);

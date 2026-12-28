@@ -279,6 +279,39 @@ impl Fonts {
             0.5,
             YELLOW,
         );
+        // Transparent Strike & Spare celebration banners below the notification strip (4.0 * u tall)
+        let banner_y = (notif_y as f32 + u) as usize;
+        img.px[banner_y * row..].fill(0);
+        let bw = (18.0 * u).min(w);
+        let cx = bw * 0.5;
+        let outlined = |img: &mut Image, font: &Font, label: &str, sz: f32, x: f32, y: f32, fill: [u8; 3], rim: [u8; 3]| {
+            let r = (sz * 0.065).max(2.0);
+            for (dx, dy) in [(-r, 0.0), (r, 0.0), (0.0, -r), (0.0, r), (-r * 0.7, -r * 0.7), (r * 0.7, -r * 0.7), (-r * 0.7, r * 0.7), (r * 0.7, r * 0.7)] {
+                text(img, font, label, sz, x + dx, y + dy, 0.5, rim);
+            }
+            text(img, font, label, sz, x, y, 0.5, fill);
+        };
+        // Strip 0: Wii-Sports-style "Strike" banner (white speed stripes + gold-outlined cyan bold text)
+        let sy = banner_y as f32;
+        let stripe = |img: &mut Image, x0: f32, y0: f32, sw: f32, sh: f32, col: [u8; 3], a: u8| {
+            let (ix0, iy0, ix1, iy1) = (x0.max(0.0) as i32, y0.max(0.0) as i32, (x0 + sw).min(w) as i32, (y0 + sh).min(h) as i32);
+            for py in iy0..iy1 {
+                for px in ix0..ix1 {
+                    let i = (py as usize * img.w as usize + px as usize) * 4;
+                    img.px[i..i + 4].copy_from_slice(&[col[0], col[1], col[2], a]);
+                }
+            }
+        };
+        stripe(&mut img, bw * 0.02, sy + u * 0.36, bw * 0.90, u * 0.24, WHITE, 235);
+        stripe(&mut img, bw * 0.08, sy + u * 0.84, bw * 0.88, u * 0.28, WHITE, 242);
+        stripe(&mut img, bw * 0.05, sy + u * 1.36, bw * 0.84, u * 0.24, WHITE, 235);
+        // Golden bowling-ball burst accents flanking "Strike"
+        stripe(&mut img, cx - u * 4.4, sy + u * 0.52, u * 1.0, u * 0.96, [235, 180, 28], 250);
+        stripe(&mut img, cx + u * 3.4, sy + u * 0.52, u * 1.0, u * 0.96, [235, 180, 28], 250);
+        outlined(&mut img, &self.sans, "Strike!", u * 1.48, cx, sy + u * 1.48, [105, 240, 255], [225, 168, 18]);
+        // Strip 1: Wii-Sports-style "Spare" banner (sky-blue bold text with crisp white 3D outline)
+        let py = sy + 2.0 * u;
+        outlined(&mut img, &self.sans, "Spare!", u * 1.48, cx, py + u * 1.48, [48, 168, 255], WHITE);
         img
     }
 

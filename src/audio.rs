@@ -151,10 +151,33 @@ impl Audio {
                 m.voices.swap_remove(victim);
             }
             m.voices.push(Voice { sound: id, pos: 0.0, gain: gains((vol, pan)) });
+            // Spoken sports-announcer callout ("Nice Strike!" / "Nice Spare!") via Windows built-in SAPI TTS (non-blocking)
+            if id == Sfx::Strike.index() && !std::path::Path::new("sounds/bowling-strike.wav").exists() {
+                speak_async("Nice strike!");
+            } else if id == Sfx::Spare.index() && !std::path::Path::new("sounds/bowling-spare.wav").exists() {
+                speak_async("Nice spare!");
+            }
         }
         m.loop_goal = loops.map(gains);
     }
 }
+
+#[cfg(windows)]
+fn speak_async(phrase: &'static str) {
+    use std::os::windows::process::CommandExt;
+    std::thread::spawn(move || {
+        let cmd = format!(
+            "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = 2; $s.Volume = 100; $s.Speak('{phrase}')"
+        );
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &cmd])
+            .creation_flags(0x0800_0000)
+            .output();
+    });
+}
+
+#[cfg(not(windows))]
+fn speak_async(_phrase: &'static str) {}
 
 #[cfg(test)]
 mod tests {

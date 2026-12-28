@@ -105,10 +105,10 @@ impl Game {
     pub fn dock_cell(cell: f32) -> [f32; 2] {
         [(cell * 1.14).round(), (cell * 1.45).round()]
     }
-    /// Size of the picture holding the menu (20 x 12 cells), toolbar (22 cells wide), and top Esc notification banner.
+    /// Size of the picture holding the menu (20 x 12 cells), toolbar, Esc notification strip, and Strike/Spare banners.
     pub fn panel_size(cell: f32) -> [f32; 2] {
         let [w, h] = Self::dock_cell(cell);
-        [(20.0 * cell).max((PER_TAB + 2) as f32 * w), 12.0 * cell + h + cell]
+        [(20.0 * cell).max((PER_TAB + 2) as f32 * w), 12.0 * cell + h + cell + 4.0 * cell]
     }
     pub fn new(screen: &Image, seed: u32) -> Self {
         Self {
@@ -271,6 +271,35 @@ impl Game {
                     let r = if inside(self.dock_prev(), self.input.mouse) { self.dock_prev() } else { self.dock_next() };
                     f.ui_top.extend(outline(r, t, [1.0; 4]));
                 }
+            }
+            // Animated "Strike" / "Spare" bowling celebration banner!
+            if let Some((kind, timer)) = self.sim.banner {
+                let elapsed = (2.4 - timer).max(0.0);
+                let scale = if elapsed < 0.16 {
+                    let k = elapsed / 0.16;
+                    0.35 + 0.77 * (1.0 - (1.0 - k) * (1.0 - k))
+                } else if elapsed < 0.30 {
+                    1.12 - 0.12 * ((elapsed - 0.16) / 0.14)
+                } else {
+                    1.0
+                };
+                let slide_x = if timer < 0.40 {
+                    let k = 1.0 - timer / 0.40;
+                    k * k * self.sim.w * 0.65
+                } else {
+                    0.0
+                };
+                let [_, dh] = Self::dock_cell(c);
+                let src_y = 12.0 * c + dh + c + if kind == 0 { 0.0 } else { 2.0 * c };
+                let bw = 18.0 * c * scale;
+                let bh = 2.6 * c * scale;
+                let bx = (self.sim.w - bw) * 0.5 + slide_x;
+                let by = self.sim.h * 0.32 - bh * 0.5;
+                f.ui_top.push(Inst {
+                    a: [bx, by, bw, bh],
+                    b: [0.0, src_y / ph, (18.0 * c).min(pw) / pw, (2.0 * c) / ph],
+                    c: [0.0; 4],
+                });
             }
             return f;
         }
