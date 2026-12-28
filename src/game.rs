@@ -105,10 +105,10 @@ impl Game {
     pub fn dock_cell(cell: f32) -> [f32; 2] {
         [(cell * 1.14).round(), (cell * 1.45).round()]
     }
-    /// Size of the picture holding the menu (20 x 12 cells), toolbar, Esc notification strip, and Strike/Spare banners.
+    /// Size of the picture holding the menu (20 x 12 cells), toolbar, Esc strip, Strike/Spare banners, and Pack-a-Punch machine.
     pub fn panel_size(cell: f32) -> [f32; 2] {
         let [w, h] = Self::dock_cell(cell);
-        [(20.0 * cell).max((PER_TAB + 2) as f32 * w), 12.0 * cell + h + cell + 4.0 * cell]
+        [(20.0 * cell).max((PER_TAB + 2) as f32 * w), 12.0 * cell + h + cell + 8.0 * cell]
     }
     pub fn new(screen: &Image, seed: u32) -> Self {
         Self {
@@ -271,6 +271,31 @@ impl Game {
                     let r = if inside(self.dock_prev(), self.input.mouse) { self.dock_prev() } else { self.dock_next() };
                     f.ui_top.extend(outline(r, t, [1.0; 4]));
                 }
+            }
+            // Pack-a-Punch Machine at top-center when holding Ray Gun or Thundergun (slide gun into slot to upgrade!)
+            if matches!(self.sim.tool, crate::sim::RAY_GUN | crate::sim::THUNDERGUN) {
+                let [mx, my, mw, mh] = self.sim.pap_rect();
+                let jitter = if self.sim.pap_anim > 0.0 {
+                    [(self.sim.time * 95.0).sin() * 5.0, (self.sim.time * 120.0).cos() * 4.0]
+                } else {
+                    [0.0, 0.0]
+                };
+                let [_, dh] = Self::dock_cell(c);
+                let src_y = 12.0 * c + dh + c + 4.0 * c;
+                let dst = [mx + jitter[0], my + jitter[1], mw, mh];
+                f.ui_top.push(Inst {
+                    a: dst,
+                    b: [0.0, src_y / ph, (5.4 * c).min(pw) / pw, (4.0 * c) / ph],
+                    c: [0.0; 4],
+                });
+                let glow_col = if self.sim.pap_anim > 0.0 {
+                    [1.0, 0.25, 0.85, 1.0]
+                } else if self.sim.pap {
+                    [1.0, 0.20, 0.35, 0.9]
+                } else {
+                    [0.25, 0.88, 1.0, 0.75]
+                };
+                f.ui_top.extend(outline(dst, (c * 0.06).ceil(), glow_col));
             }
             // Animated "Strike" / "Spare" bowling celebration banner!
             if let Some((kind, timer)) = self.sim.banner {

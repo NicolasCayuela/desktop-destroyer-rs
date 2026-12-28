@@ -312,6 +312,31 @@ impl Fonts {
         // Strip 1: Wii-Sports-style "Spare" banner (sky-blue bold text with crisp white 3D outline)
         let py = sy + 2.0 * u;
         outlined(&mut img, &self.sans, "Spare!", u * 1.48, cx, py + u * 1.48, [48, 168, 255], WHITE);
+        // Strip 2 (y = sy + 4.0*u, size 5.4*u x 4.0*u): Call of Duty Zombies Pack-a-Punch Machine!
+        let pap_y = sy + 4.0 * u;
+        let pap_w = (5.4 * u).min(w);
+        let pcx = pap_w * 0.5;
+        // Main dark cast-iron/brass cabinet body
+        stripe(&mut img, pap_w * 0.06, pap_y + u * 0.55, pap_w * 0.88, u * 3.30, [42, 34, 48], 245);
+        // Brass side trim pillars
+        stripe(&mut img, pap_w * 0.06, pap_y + u * 0.55, pap_w * 0.09, u * 3.30, [168, 128, 42], 250);
+        stripe(&mut img, pap_w * 0.85, pap_y + u * 0.55, pap_w * 0.09, u * 3.30, [168, 128, 42], 250);
+        // Top arched neon marquee header ("PACK-A-PUNCH")
+        stripe(&mut img, pap_w * 0.04, pap_y + u * 0.08, pap_w * 0.92, u * 0.86, [24, 16, 42], 252);
+        stripe(&mut img, pap_w * 0.04, pap_y + u * 0.08, pap_w * 0.92, u * 0.10, [240, 192, 48], 255);
+        stripe(&mut img, pap_w * 0.04, pap_y + u * 0.86, pap_w * 0.92, u * 0.08, [60, 210, 255], 255);
+        outlined(&mut img, &self.sans, "PACK-A-PUNCH", u * 0.52, pcx, pap_y + u * 0.72, [255, 224, 72], [35, 16, 65]);
+        // Glowing feed slot where you slide the gun!
+        stripe(&mut img, pap_w * 0.19, pap_y + u * 1.25, pap_w * 0.62, u * 1.45, [12, 10, 20], 255);
+        stripe(&mut img, pap_w * 0.19, pap_y + u * 1.25, pap_w * 0.62, u * 0.10, [65, 225, 255], 255);
+        stripe(&mut img, pap_w * 0.19, pap_y + u * 2.62, pap_w * 0.62, u * 0.10, [255, 120, 40], 255);
+        // Glowing inner furnace rollers
+        stripe(&mut img, pap_w * 0.24, pap_y + u * 1.60, pap_w * 0.52, u * 0.22, [255, 95, 24], 235);
+        stripe(&mut img, pap_w * 0.24, pap_y + u * 2.15, pap_w * 0.52, u * 0.22, [55, 195, 255], 235);
+        text(&mut img, &self.sans, "SLIDE GUN HERE", u * 0.34, pcx, pap_y + u * 2.08, 0.5, WHITE);
+        // Bottom brass control panel & "5000" / "P" badge
+        stripe(&mut img, pap_w * 0.18, pap_y + u * 2.95, pap_w * 0.64, u * 0.70, [78, 56, 30], 250);
+        text(&mut img, &self.sans, "5000 PTS  |  [P]", u * 0.32, pcx, pap_y + u * 3.42, 0.5, YELLOW);
         img
     }
 

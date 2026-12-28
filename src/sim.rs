@@ -343,8 +343,11 @@ pub struct Sim {
     bowling_throw: u8,
     /// Animated celebration banner `(0 = Strike, 1 = Spare, remaining_seconds)`.
     pub banner: Option<(u8, f32)>,
-    /// Pack-a-Punch upgraded state (toggled with `P` for Porter's X2 Ray Gun / Zeus Cannon!).
+    /// Pack-a-Punch upgraded state (toggled with `P` or by sliding Ray Gun / Thundergun into the top machine!).
     pub pap: bool,
+    /// Remaining seconds while the Pack-a-Punch machine swallows & upgrades the gun.
+    pub pap_anim: f32,
+    pap_cd: f32,
     /// Outputs, drained by the host every frame.
     pub decals: Vec<Inst>,
     pub sfx: Vec<(Sfx, f32, f32)>,
@@ -413,6 +416,8 @@ impl Sim {
             bowling_throw: 0,
             banner: None,
             pap: false,
+            pap_anim: 0.0,
+            pap_cd: 0.0,
             decals: Vec::new(),
             sfx: Vec::new(),
             loops: [(0.0, 0.0); Loop::COUNT],
@@ -430,6 +435,8 @@ impl Sim {
         self.hand = [0.0; 2];
         self.hole_open = false;
         self.pap = false;
+        self.pap_anim = 0.0;
+        self.pap_cd = 0.0;
         // Suppress a button still held from the menu without synthesizing a fake release event
         self.ignore_held = true;
         self.was_left = false;
@@ -440,7 +447,14 @@ impl Sim {
         }
     }
 
-    /// Toggle Pack-a-Punch upgrade (`P` key): turns Ray Gun into Porter's X2 Ray Gun (red plasma) and Thundergun into Zeus Cannon!
+    /// Pixel rectangle of the top-center Pack-a-Punch machine (shown when holding Ray Gun or Thundergun).
+    pub fn pap_rect(&self) -> [f32; 4] {
+        let u = self.u;
+        let (mw, mh) = (5.4 * u, 4.0 * u);
+        [((self.w - mw) * 0.5).round(), (1.25 * u).round(), mw, mh]
+    }
+
+    /// Toggle Pack-a-Punch upgrade (`P` key or sliding gun into the Pack-a-Punch machine!).
     pub fn pack_a_punch(&mut self, at: [f32; 2]) {
         self.pap = !self.pap;
         self.play(Sfx::PackAPunch, 1.0, at[0]);
@@ -926,6 +940,7 @@ impl Sim {
             || self.was_left
             || self.gesture.is_some()
             || self.banner.is_some()
+            || self.pap_anim > 0.0
             || self.press > 0.002
             || self.firing + self.hole + self.shake + self.zap.1 + self.blast.1 > 0.0
             || self.cooldown > 0.0
@@ -2047,6 +2062,38 @@ impl Sim {
         self.firing = (self.firing - dt / 0.3).max(0.0);
         if let Some((kind, t)) = self.banner {
             self.banner = if t > dt { Some((kind, t - dt)) } else { None };
+        }
+        // Pack-a-Punch Machine interaction: slide Ray Gun or Thundergun into the top-center machine!
+        self.pap_cd = (self.pap_cd - dt).max(0.0);
+        if matches!(self.tool, RAY_GUN | THUNDERGUN) {
+            let [mx, my, mw, mh] = self.pap_rect();
+            let (cx, cy) = (mx + mw * 0.5, my + mh * 0.52);
+            let inside_pap = x >= mx && x <= mx + mw && y >= my && y <= my + mh;
+            if self.pap_anim > 0.0 {
+                self.hidden = true;
+                self.pap_anim = (self.pap_anim - dt).max(0.0);
+                if self.rng.f() < dt * 26.0 {
+                    let col = if self.rng.f() < 0.5 { [0.25, 0.90, 1.0, 1.0] } else { [1.0, 0.25, 0.85, 1.0] };
+                    let sx = cx + self.rng.s() * 1.2 * u;
+                    let sy = cy + self.rng.s() * 0.5 * u;
+                    self.sparks(sx, sy, 3, 14.0, col);
+                }
+                if self.pap_anim <= 0.0 {
+                    self.hidden = false;
+                    self.pap = !self.pap;
+                    self.pap_cd = 1.8;
+                    let col = if self.pap { [1.0, 0.16, 0.65, 1.0] } else { [0.4, 0.85, 1.0, 1.0] };
+                    self.sparks(cx, cy, 32, 20.0, col);
+                    let mut g = self.spawn(Kind::Glow, [cx, cy, 0.9], 0.40, 3.6);
+                    g.color = col;
+                    self.push(g);
+                }
+            } else if inside_pap && self.pap_cd <= 0.0 && (!self.pap || click) {
+                self.pap_anim = 1.05;
+                self.hidden = true;
+                self.play(Sfx::PackAPunch, 1.0, cx);
+                self.sparks(cx, cy, 16, 14.0, [0.25, 0.90, 1.0, 1.0]);
+            }
         }
         if dt > 0.0 {
             let k = 1.0 - (-18.0 * dt).exp();
