@@ -5328,20 +5328,27 @@ impl Sim {
                     let swell = ((p.age - (fuse - 0.65)) / 0.65).clamp(0.0, 1.0);
                     make(CREEPER, p.pos, [swell, anim, p.roll[0], 0.0])
                 }
+                PropKind::Timed(C4_BOMB) => {
+                    let k = (p.age / Self::timed_fuse(C4_BOMB)).clamp(0.0, 1.0);
+                    make(C4_BOMB, p.pos, [1.0, anim, k, 0.0])
+                }
                 PropKind::Timed(tool) => make(tool, p.pos, [1.0, anim, 0.0, 0.0]),
                 PropKind::Zombie => {
                     make(ZOMBIE, p.pos, [0.0, anim + p.roll[0], 0.0, 0.0])
                 }
                 PropKind::Tortoise { chomp } => {
-                    make(TORTOISE, p.pos, [if chomp > 0.05 { 0.1 } else { 1.0 }, anim + p.roll[1], chomp, 0.0])
+                    let dir = if p.vel[0] > 0.05 { -1.0 } else { 1.0 };
+                    make(TORTOISE, p.pos, [dir * if chomp > 0.05 { 0.1 } else { 1.0 }, anim + p.roll[1], chomp, 0.0])
                 }
                 PropKind::Snail { retract } => {
-                    make(SNAIL, p.pos, [if retract > 0.05 { 0.0 } else { 1.0 }, anim + p.roll[1], retract, 0.0])
+                    let dir = if p.vel[0] > 0.05 { -1.0 } else { 1.0 };
+                    make(SNAIL, p.pos, [if retract > 0.05 { 0.0 } else { dir }, anim + p.roll[1], retract, 0.0])
                 }
                 PropKind::Anvil => make(ANVIL, p.pos, [0.0, 0.0, 0.0, 0.0]),
                 PropKind::Rover(CHICKEN) => {
                     let hop_lift = 1.15 * p.roll[1].sin().abs();
-                    make(CHICKEN, p.pos, [1.0, anim, p.roll[0], hop_lift])
+                    let dir = if p.vel[0] > 0.05 { -1.0 } else { 1.0 };
+                    make(CHICKEN, p.pos, [dir, anim, p.roll[0], hop_lift])
                 }
                 PropKind::Rover(SACKBOY) => {
                     let popit = (p.age % 1.8) > 1.05;
@@ -5350,6 +5357,9 @@ impl Sim {
                 }
                 PropKind::Rover(PIKACHU) => make(PIKACHU, p.pos, [0.35, anim, p.roll[0], 0.0]),
                 PropKind::Rover(SONIC) => make(SONIC, p.pos, [if p.roll[0] > 0.0 { 1.0 } else { 0.2 }, anim, 0.0, 0.0]),
+                PropKind::Rover(PAC_MAN) => make(PAC_MAN, p.pos, [1.0, anim, p.vel[1].atan2(p.vel[0]), 0.0]),
+                PropKind::Rover(TETROMINO) => make(TETROMINO, p.pos, [1.0, anim, p.roll[1], 0.0]),
+                PropKind::Rover(BFG_9000) => make(BFG_9000, p.pos, [1.0, anim, 1.0, 2.5]),
                 PropKind::Rover(SNOWBALL) => make(SNOWBALL, p.pos, [1.0, anim, p.roll[0], 0.0]),
                 PropKind::Rover(tool) => make(tool, p.pos, [1.0, anim, 0.0, 0.0]),
             })
@@ -5360,6 +5370,8 @@ impl Sim {
                 BOWLING => [0.0, 0.4, 0.2, 0.5],
                 DUCK => [0.0, anim, 0.0, 0.6],
                 PIE => [self.firing, anim, 0.0, self.lift],
+                RAY_GUN | THUNDERGUN => [if self.pap { 1.0 } else { 0.0 }, anim, self.firing, self.lift],
+                PORTAL_GUN => [(self.motif % 2) as f32, anim, self.firing, self.lift],
                 _ => [self.press, anim, self.firing, self.lift],
             };
             make(self.tool, at, b)

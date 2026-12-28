@@ -271,6 +271,10 @@ fn map(p0: vec3f) -> vec2f {
         let sec = select(arm, bend, q.x > 2.3); let e = abs(sec) - vec2f(0.38, 0.33) + 0.08;
         let body = max(length(max(e, vec2f(0.0))) + min(max(e.x, e.y), 0.0) - 0.08, -q.x);
         r = u2(r, body, select(3.0, 1.0, q.x < 0.75));
+        if (PRESS > 0.2) {
+            let wob = 0.14 * sin(ANIM * 45.0 + q.y * 6.0);
+            r = u2(r, cap3(q - vec3f(wob, 0.0, 0.0), vec3f(0.15, -0.95, 0.0), vec3f(0.15, 0.95, 0.0), 0.055 * PRESS), 40.0);
+        }
     } else if (TOOL == 15) { // coffee mug
         let c = vec3f(1.55, 1.75, 1.0); let q0 = p - c;
         let a = 0.12 + 1.15 * PRESS; let q1 = vec3f(rot(q0.xy, -a), q0.z);
@@ -388,6 +392,11 @@ fn map(p0: vec3f) -> vec2f {
             let t = (f32(i) - 2.0) * 0.34;
             let sp = vec3f(sin(t) * 0.52, -0.18 - cos(t) * 0.28, 0.88);
             r = u2(r, (length(q - sp) - 0.085) * sc, 21.0);
+        }
+        // Growing orange carrot nose as the snowball evolves into a snowman!
+        if (FIRE > 0.25) {
+            let clen = clamp((FIRE - 0.25) * 1.1, 0.0, 0.65);
+            r = u2(r, cap3(q, vec3f(0.0, 0.06, 0.95), vec3f(0.0, 0.02, 0.95 + clen), 0.085) * sc, 10.0);
         }
     } else if (TOOL == 26) { // katana: swings & slashes when held
         let q0 = vec3f(rot(p.xy, -0.38 * PRESS), p.z);
@@ -591,7 +600,8 @@ fn map(p0: vec3f) -> vec2f {
         let hop = 0.22 * abs(sin(ANIM * 12.0));
         let flap = 0.55 * sin(ANIM * 22.0);
         let peck = 0.14 * sin(ANIM * 12.0);
-        let q = p - vec3f(0.0, -0.1 + hop, 0.9); OBJ = q;
+        let q0 = p - vec3f(0.0, -0.1 + hop, 0.9);
+        let q = vec3f(select(q0.x, -q0.x, PRESS < -0.05), q0.y, q0.z); OBJ = q;
         // variant from FIRE: 0 = white hen, 0.5 = brown hen, 1.0 = red-brown rooster with grand tail
         let body_m = select(select(46.0, 37.0, FIRE > 0.3), 26.0, FIRE > 0.75);
         let tail_m = select(body_m, 32.0, FIRE > 0.75);
@@ -642,26 +652,23 @@ fn map(p0: vec3f) -> vec2f {
         let tread = 0.03 * sin(atan2(wh_rot.y, wh_rot.x) * 12.0);
         r = u2(r, cylx(wh_rot.zyx, -0.88, 0.88, 0.55 + tread, 0.08) * 0.85, 11.0); // rear tires
         r = u2(r, cylx((q - vec3f(-0.15, 0.85, 0.45)).yxz, 0.0, 0.75, 0.10, 0.02), 4.0); // exhaust stack
-    } else if (TOOL == 50) { // Ray Gun (Call of Duty Zombies — faithful retro-futuristic crimson/chrome model)
+    } else if (TOOL == 50) { // Ray Gun (Call of Duty Zombies — green base / Pack-a-Punch crimson-magenta when PRESS > 0.5!)
         let rec = vec3f(0.707, -0.707, 0.0) * 0.20 * FIRE;
         let q = aim(p - rec, vec3f(0.45, -0.45, 0.82), 0.14); OBJ = q;
-        // front emitter muzzle + 3 iconic concentric chrome cooling fins with glowing green core
-        r = u2(r, cylx(q, 0.0, 0.22, 0.36, 0.05), 39.0); // glowing neon-green muzzle emitter
+        let em = select(39.0, 42.0, PRESS > 0.5 && ICON < 0.5);
+        r = u2(r, cylx(q, 0.0, 0.22, 0.36, 0.05), em); // glowing muzzle emitter
         r = u2(r, cylx(q, 0.15, 2.45, 0.28, 0.04), 1.0); // inner chrome barrel
         for (var i = 0; i < 3; i++) {
             let fx = 0.48 + f32(i) * 0.48; let fr = 0.46 + f32(i) * 0.08;
             r = u2(r, cylx(q, fx, fx + 0.16, fr, 0.05), 1.0); // chrome cooling rings
-            r = u2(r, cylx(q, fx + 0.18, fx + 0.34, fr - 0.14, 0.03), 39.0); // green plasma rings between fins
+            r = u2(r, cylx(q, fx + 0.18, fx + 0.34, fr - 0.14, 0.03), em); // plasma rings between fins
         }
-        // iconic crimson-red tubular receiver body (tapered retro raygun hull)
         let hull_r = 0.54 + 0.14 * smoothstep(2.2, 3.6, q.x) - 0.10 * smoothstep(4.6, 5.4, q.x);
         r = u2(r, cylx(q, 2.25, 5.45, hull_r, 0.16) * 0.85, 3.0);
-        // chrome side rib stripes along the red receiver
         r = u2(r, box3(q - vec3f(3.7, 0.0, 0.64), vec3f(1.25, 0.12, 0.08), 0.04), 1.0);
         r = u2(r, box3(q - vec3f(3.7, 0.0, -0.64), vec3f(1.25, 0.12, 0.08), 0.04), 1.0);
-        // top battery chamber with glowing green energy vents
         r = u2(r, box3(q - vec3f(3.35, 0.68, 0.0), vec3f(0.85, 0.22, 0.38), 0.08), 1.0);
-        r = u2(r, box3(q - vec3f(3.35, 0.72, 0.0), vec3f(0.65, 0.14, 0.42), 0.04), 39.0);
+        r = u2(r, box3(q - vec3f(3.35, 0.72, 0.0), vec3f(0.65, 0.14, 0.42), 0.04), em);
         // iconic circular top pressure dial / iron sight ring at rear
         let dial = q - vec3f(4.65, 0.86, 0.0);
         r = u2(r, cylx(dial, -0.14, 0.14, 0.38, 0.04), 8.0); // brass bezel
@@ -686,9 +693,10 @@ fn map(p0: vec3f) -> vec2f {
         r = u2(r, cylx(q, 1.25, 4.8, 0.86, 0.14), 36.0);
         r = u2(r, cylx(q, 1.6, 1.8, 0.92, 0.04), 4.0);
         r = u2(r, cylx(q, 3.8, 4.0, 0.92, 0.04), 4.0);
-        // 4 iconic glowing orange/red charge bulbs along the side
+        // 4 iconic glowing charge bulbs along the side (red base / Zeus Cannon cyan when Pack-a-Punch'd!)
+        let bulb_m = select(44.0, 40.0, PRESS > 0.5 && ICON < 0.5);
         for (var i = 0; i < 4; i++) {
-            r = u2(r, length(q - vec3f(2.05 + f32(i) * 0.45, 0.55, 0.74)) - 0.14, 44.0);
+            r = u2(r, length(q - vec3f(2.05 + f32(i) * 0.45, 0.55, 0.74)) - 0.14, bulb_m);
         }
         // top carry handle & rear stock
         r = u2(r, box3(q - vec3f(3.0, 1.18, 0.0), vec3f(1.2, 0.12, 0.18), 0.04), 4.0);
@@ -712,8 +720,8 @@ fn map(p0: vec3f) -> vec2f {
     } else if (TOOL == 53) { // Portal Gun (Aperture Science — glossy white shell, glowing blue/orange core, 3 claws)
         let rec = vec3f(0.707, -0.707, 0.0) * 0.22 * FIRE;
         let q = aim(p - rec, vec3f(0.35, -0.35, 0.85), 0.14); OBJ = q;
-        // glowing central plasma tube (alternates blue/orange on press)
-        let core_m = select(40.0, 41.0, fract(ANIM * 0.5 + PRESS * 0.5) > 0.5);
+        // glowing central plasma tube (accurately previews next Blue vs Orange portal!)
+        let core_m = select(40.0, 41.0, select(PRESS > 0.5, fract(ANIM * 0.5) > 0.5, ICON > 0.5));
         r = u2(r, cylx(q, 0.35, 2.8, 0.32, 0.05), core_m);
         // dark inner mechanical chassis
         r = u2(r, cylx(q, 0.25, 4.6, 0.42, 0.06), 4.0);
@@ -985,9 +993,12 @@ fn map(p0: vec3f) -> vec2f {
         // shiny black button eyes with white highlights
         r = u2(r, cylx((sx - vec3f(0.29, 0.58, 0.64)).zxy, -0.06, 0.10, 0.15, 0.03), 38.0);
         r = u2(r, length(sx - vec3f(0.24, 0.63, 0.75)) - 0.035, 15.0);
-        // silver zipper & pull down front of torso
+        // silver zipper & pull down front of torso + glowing pink Popit orb when aiming!
         r = u2(r, box3(q - vec3f(0.0, -0.48, 0.46), vec3f(0.06, 0.46, 0.06), 0.02), 1.0);
         r = u2(r, box3(q - vec3f(0.0, -0.10, 0.54), vec3f(0.10, 0.16, 0.04), 0.02), 1.0);
+        if (FIRE > 0.5 && ICON < 0.5) {
+            r = u2(r, length(q - vec3f(0.95, -0.08, 0.34)) - 0.16, 42.0);
+        }
     } else if (TOOL == 67) { // Blades of Chaos (God of War — wide jagged notched curved cleaver, barb hook, glowing runes, horned bronze skull guard)
         let q0 = vec3f(rot(p.xy, -0.42 * PRESS), p.z);
         let q = aim(q0, vec3f(0.2, -0.2, 0.75 - 0.42 * PRESS), 0.10 + 0.16 * PRESS); OBJ = q;
@@ -1117,7 +1128,17 @@ fn map(p0: vec3f) -> vec2f {
         let face = q.z > 0.63 && (eye || mouth);
         let cmat = select(select(32.0, 38.0, face), 46.0, PRESS > 0.5 && sin(ANIM * 35.0) > 0.3);
         r = u2(r, b * swell, cmat);
-    } else if (TOOL == 73) { // BFG 9000 (DOOM — chunky bullpup cannon: wide gunmetal shroud, recessed emerald plasma sphere + containment ribs, flared muzzle)
+        if (FIRE > 0.5 && ICON < 0.5) {
+            // Charged Creeper electric cyan aura!
+            let aura = abs(b * swell - 0.08) - 0.025 + 0.02 * sin(ANIM * 24.0 + q.y * 8.0);
+            r = u2(r, aura, 40.0);
+        }
+    } else if (TOOL == 73) { // BFG 9000 (held cannon, OR pulsing emerald plasma sphere projectile when LIFT > 2.0!)
+        if (LIFT > 2.0 && ICON < 0.5) {
+            let q = p - vec3f(0.0, 0.0, 1.0); OBJ = q;
+            let rad = 0.78 + 0.08 * sin(ANIM * 28.0) + 0.05 * sin(q.x * 10.0 + ANIM * 18.0) * cos(q.y * 10.0);
+            r = u2(r, length(q) - rad, 39.0);
+        } else {
         let rec = vec3f(0.707, -0.707, 0.0) * 0.38 * FIRE;
         let q0 = aim(p - rec, vec3f(0.30, -0.30, 0.92), 0.14);
         let q = vec3f(rot(q0.xy - vec2f(4.2, 0.0), -0.10 * FIRE) + vec2f(4.2, 0.0), q0.z); OBJ = q;
@@ -1145,19 +1166,21 @@ fn map(p0: vec3f) -> vec2f {
         r = u2(r, box3(sz - vec3f(4.05, 0.28, 0.96), vec3f(0.62, 0.36, 0.10), 0.05), 1.0);
         r = u2(r, box3(q - vec3f(3.75, 1.24, 0.0), vec3f(0.95, 0.14, 0.26), 0.05), 4.0);
         r = u2(r, box3(q - vec3f(4.55, -0.92, 0.0), vec3f(0.42, 0.62, 0.30), 0.10), 11.0);
-    } else if (TOOL == 74) { // C4 Bomb (Counter-Strike — bevelled olive explosive brick, straps, keypad, backlit LCD, colored wires, blinking LED)
+        }
+    } else if (TOOL == 74) { // C4 Bomb (Counter-Strike — accelerating LED blink & urgent red LCD near detonation!)
         let q = p - vec3f(0.0, 0.0, 0.78); OBJ = q;
         r = u2(r, box3(q, vec3f(1.28, 0.86, 0.38), 0.09), 36.0); // C4 brick
         r = u2(r, box3(q - vec3f(-0.48, 0.0, 0.0), vec3f(0.14, 0.90, 0.41), 0.02), 11.0); // black straps
         r = u2(r, box3(q - vec3f(0.48, 0.0, 0.0), vec3f(0.14, 0.90, 0.41), 0.02), 11.0);
-        r = u2(r, box3(q - vec3f(0.0, 0.24, 0.40), vec3f(0.48, 0.22, 0.05), 0.02), 39.0); // backlit green LCD
+        let lcd_m = select(39.0, 44.0, FIRE > 0.78 && ICON < 0.5);
+        r = u2(r, box3(q - vec3f(0.0, 0.24, 0.40), vec3f(0.48, 0.22, 0.05), 0.02), lcd_m); // backlit LCD
         r = u2(r, box3(q - vec3f(0.0, -0.26, 0.40), vec3f(0.44, 0.26, 0.04), 0.02), 4.0); // keypad
         // colored detonator wires arching over top
         r = u2(r, cap3(q, vec3f(-0.22, 0.44, 0.36), vec3f(-0.78, 0.88, 0.22), 0.045), 3.0); // red wire
         r = u2(r, cap3(q, vec3f(0.18, 0.44, 0.36), vec3f(0.76, 0.86, 0.22), 0.045), 10.0); // yellow wire
-        let blink = sin(ANIM * (8.0 + 30.0 * PRESS)) > 0.0;
+        let blink = sin(ANIM * mix(10.0, 62.0, FIRE)) > 0.0;
         r = u2(r, length(q - vec3f(0.82, 0.46, 0.42)) - 0.11, select(4.0, 44.0, blink)); // blinking red LED
-    } else if (TOOL == 75) { // Holy Hand Grenade (Worms — levitation bob, Y-spin, armed countdown tremble & glowing cross)
+    } else if (TOOL == 75) { // Holy Hand Grenade (Worms — levitation bob, Y-spin, armed countdown tremble & glowing golden halo!)
         let bob = 0.10 * sin(ANIM * 4.5);
         let treb = vec3f(sin(ANIM * 55.0), cos(ANIM * 48.0), 0.0) * 0.045 * PRESS;
         let q0 = p - vec3f(0.0, -0.15 + bob, 0.95) - treb;
@@ -1170,6 +1193,10 @@ fn map(p0: vec3f) -> vec2f {
         let cross_m = select(8.0, 43.0, PRESS > 0.5);
         r = u2(r, box3(q - vec3f(0.0, 1.32, 0.0), vec3f(0.14, 0.54, 0.12), 0.03), cross_m);
         r = u2(r, box3(q - vec3f(0.0, 1.44, 0.0), vec3f(0.46, 0.14, 0.12), 0.03), cross_m);
+        if (FIRE > 0.1 && ICON < 0.5) {
+            let hr = 0.72 + 0.55 * FIRE;
+            r = u2(r, length(vec2f(length((q0 - vec3f(0.0, 1.55, 0.0)).xz) - hr, q0.y - 1.55)) - 0.07, 43.0);
+        }
     } else if (TOOL == 76) { // Super Sheep (Worms — fluffy white wool sheep, black head & floppy ears, hooves, billowing red superhero cape)
         let bob = 0.12 * sin(ANIM * 10.0);
         let q = p - vec3f(0.0, bob, 0.9); OBJ = q;
@@ -1235,28 +1262,64 @@ fn map(p0: vec3f) -> vec2f {
             r = u2(r, ell(sx - vec3f(0.36, -1.14, 0.18), vec3f(0.26, 0.22, 0.48)), select(3.0, 15.0, abs(q.z - 0.22) < 0.08));
             r = u2(r, box3(sx - vec3f(0.58, -1.12, 0.22), vec3f(0.05, 0.08, 0.09), 0.01), 8.0); // gold shoe buckle
         }
-    } else if (TOOL == 78) { // Pac-Man (glossy bright yellow sphere with exact 2D jaw-plane chomping wedge mouth)
+    } else if (TOOL == 78) { // Pac-Man (velocity-aligned chomping yellow sphere!)
         let chomp = 0.18 + 0.48 * abs(sin(ANIM * (8.0 + 16.0 * PRESS)));
-        let q = p - vec3f(0.0, 0.0, 1.0); OBJ = q;
+        let q0 = p - vec3f(0.0, 0.0, 1.0);
+        let ang = select(0.0, FIRE, ICON < 0.5 && PRESS > 0.5);
+        var q = vec3f(rot(q0.xy, -ang), q0.z);
+        if (ICON < 0.5 && PRESS > 0.5 && cos(ang) > 0.0) { q.y = -q.y; }
+        OBJ = q;
         let sph = length(q) - 1.02;
         let jc = vec2f(cos(chomp), sin(chomp));
         let mouth = max(dot(vec2f(-q.x, abs(q.y)), vec2f(jc.y, -jc.x)), q.x + 0.15);
         r = u2(r, max(sph, -mouth) * 0.90, 31.0);
         r = u2(r, length(q - vec3f(-0.22, 0.58, 0.82)) - 0.13, 38.0); // glossy black eye
-    } else if (TOOL == 79) { // Tetromino (glossy bevelled 3D T-piece in classic Tetris neon colors)
+    } else if (TOOL == 79) { // Tetromino (shape-matched falling 3D piece T/O/I/L/J!)
         let q0 = p - vec3f(0.0, 0.0, 0.85);
-        let q = vec3f(rot(q0.xy, floor(ANIM * 1.5) * 1.5708), q0.z); OBJ = q;
-        let b1 = box3(q - vec3f(-0.78, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
-        let b2 = box3(q - vec3f(0.0, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
-        let b3 = box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
-        let b4 = box3(q - vec3f(0.0, 0.40, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
-        r = u2(r, b1, 9.0); r = u2(r, b2, 35.0); r = u2(r, b3, 31.0); r = u2(r, b4, 3.0);
-    } else if (TOOL == 80) { // Tortoise (domed hexagonal-scute shell, scaly walking legs, extending head that chomps dandelions!)
-        let walk = PRESS * (1.0 - FIRE * 0.85);
+        if (ICON < 0.5 && PRESS > 0.5) {
+            let q = q0; OBJ = q;
+            let sh = i32(FIRE + 0.5) % 5;
+            if (sh == 1) { // O yellow
+                r = u2(r, box3(q - vec3f(0.0, -0.38, 0.0), vec3f(0.36), 0.06), 31.0);
+                r = u2(r, box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36), 0.06), 31.0);
+                r = u2(r, box3(q - vec3f(0.0, 0.40, 0.0), vec3f(0.36), 0.06), 31.0);
+                r = u2(r, box3(q - vec3f(0.78, 0.40, 0.0), vec3f(0.36), 0.06), 31.0);
+            } else if (sh == 2) { // I cyan
+                r = u2(r, box3(q - vec3f(-0.78, 0.0, 0.0), vec3f(0.36), 0.06), 35.0);
+                r = u2(r, box3(q - vec3f(0.0, 0.0, 0.0), vec3f(0.36), 0.06), 35.0);
+                r = u2(r, box3(q - vec3f(0.78, 0.0, 0.0), vec3f(0.36), 0.06), 35.0);
+                r = u2(r, box3(q - vec3f(1.56, 0.0, 0.0), vec3f(0.36), 0.06), 35.0);
+            } else if (sh == 3) { // L orange
+                r = u2(r, box3(q - vec3f(-0.78, -0.38, 0.0), vec3f(0.36), 0.06), 5.0);
+                r = u2(r, box3(q - vec3f(0.0, -0.38, 0.0), vec3f(0.36), 0.06), 5.0);
+                r = u2(r, box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36), 0.06), 5.0);
+                r = u2(r, box3(q - vec3f(0.78, 0.40, 0.0), vec3f(0.36), 0.06), 5.0);
+            } else if (sh == 4) { // J blue
+                r = u2(r, box3(q - vec3f(-0.78, -0.38, 0.0), vec3f(0.36), 0.06), 34.0);
+                r = u2(r, box3(q - vec3f(0.0, -0.38, 0.0), vec3f(0.36), 0.06), 34.0);
+                r = u2(r, box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36), 0.06), 34.0);
+                r = u2(r, box3(q - vec3f(-0.78, 0.40, 0.0), vec3f(0.36), 0.06), 34.0);
+            } else { // T purple
+                r = u2(r, box3(q - vec3f(-0.78, -0.38, 0.0), vec3f(0.36), 0.06), 9.0);
+                r = u2(r, box3(q - vec3f(0.0, -0.38, 0.0), vec3f(0.36), 0.06), 9.0);
+                r = u2(r, box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36), 0.06), 9.0);
+                r = u2(r, box3(q - vec3f(0.0, 0.40, 0.0), vec3f(0.36), 0.06), 9.0);
+            }
+        } else {
+            let q = vec3f(rot(q0.xy, floor(ANIM * 1.5) * 1.5708), q0.z); OBJ = q;
+            let b1 = box3(q - vec3f(-0.78, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+            let b2 = box3(q - vec3f(0.0, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+            let b3 = box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+            let b4 = box3(q - vec3f(0.0, 0.40, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+            r = u2(r, b1, 9.0); r = u2(r, b2, 35.0); r = u2(r, b3, 31.0); r = u2(r, b4, 3.0);
+        }
+    } else if (TOOL == 80) { // Tortoise (heading-aligned, never moonwalks!)
+        let walk = abs(PRESS) * (1.0 - FIRE * 0.85);
         let w1 = sin(ANIM * 4.8) * 0.20 * walk;
         let w2 = -w1;
         let bob = 0.04 * abs(sin(ANIM * 4.8)) * walk;
-        let q = p - vec3f(0.05, 0.0, 0.16 + bob); OBJ = q;
+        let q0 = p - vec3f(0.05, 0.0, 0.16 + bob);
+        let q = vec3f(select(q0.x, -q0.x, PRESS < -0.05), q0.y, q0.z); OBJ = q;
         // Domed carapace with sculpted hexagonal scute plates & warm rim
         let sh_rad = length(q.xy * vec2f(0.86, 1.08));
         let scute = 0.055 * cos(atan2(q.y, q.x) * 6.0) * smoothstep(0.18, 0.92, sh_rad)
@@ -1291,10 +1354,11 @@ fn map(p0: vec3f) -> vec2f {
         let claw_l = length(q - vec3f(-0.98 + w1, -0.88, 0.03)) - 0.065;
         let claw_r = length(q - vec3f(-0.98 + w2, 0.88, 0.03)) - 0.065;
         r = u2(r, min(claw_l, claw_r), 22.0);
-    } else if (TOOL == 81) { // Garden Snail (coiled spiral caramel shell, rippling body, swaying eye-stalks that retract on FIRE!)
+    } else if (TOOL == 81) { // Garden Snail (heading-aligned, never moonwalks!)
         let retract = clamp(FIRE, 0.0, 1.0);
         let ext = 1.0 - retract;
-        let q = p - vec3f(0.0, 0.0, 0.10); OBJ = q;
+        let q0 = p - vec3f(0.0, 0.0, 0.10);
+        let q = vec3f(select(q0.x, -q0.x, PRESS < -0.05), q0.y, q0.z); OBJ = q;
         // Coiled spiral garden snail shell (overlapping whorls tilted slightly)
         let sp = q - vec3f(0.24, 0.0, 0.82);
         var sh = ell(sp, vec3f(0.76, 0.62, 0.72));
