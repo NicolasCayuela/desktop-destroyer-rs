@@ -17,6 +17,12 @@ again to quit).
 Pick any tool from the scrollable title screen, or switch at any time using the auto-hide bottom toolbar, right-click
 menu, keyboard shortcuts, or mouse wheel.
 
+| F1 Classics | F2 Everyday & Chaos |
+|---|---|
+| ![F1 Classics](docs/tab1.jpg) | ![F2 Everyday & Chaos](docs/tab2.jpg) |
+| **F3 Weapons & Sci-Fi** | **F4 Pop Culture** |
+| ![F3 Weapons & Sci-Fi](docs/tab3.jpg) | ![F4 Pop Culture](docs/tab4.jpg) |
+
 | Category | Tools |
 |---|---|
 | **F1 Classics** (20) | Hammer, Chain-saw, Machine gun, Flame-thrower, Color-thrower, Phaser, Stamp, Termites, Washing, Anvil, Cream pie (lobbed), Black hole, Bomb duck, Cat paw, Magnet, Coffee, Plunger, Bowling (10-pin rack + Strike), Axe, Frying pan |
