@@ -671,6 +671,97 @@ impl Sim {
         killed
     }
 
+    /// Water and Freeze Ray extinguish nearby burning flames into rising white steam.
+    fn extinguish_fire(&mut self, x: f32, y: f32, radius_u: f32) {
+        let r = radius_u * self.u;
+        for p in &mut self.particles {
+            if p.kind == Kind::Fire && (p.pos[0] - x).hypot(p.pos[1] - y) < r {
+                p.kind = Kind::Smoke;
+                p.age = 0.0;
+                p.life = self.rng.range(0.7, 1.3);
+                p.vel = [self.rng.s() * 1.4, -self.rng.range(2.2, 4.4), 0.7];
+                p.size = p.size.max(0.45);
+                p.grow = 1.4;
+                p.color = [0.92, 0.94, 0.98, 0.42];
+            }
+        }
+    }
+
+    /// Fire and Magnifier ignite nearby explosives (TNT, Dynamite, Bomb Duck) and melt Snowballs into water & steam.
+    fn heat_props(&mut self, x: f32, y: f32, radius_u: f32) {
+        let r = radius_u * self.u;
+        let mut i = 0;
+        while i < self.props.len() {
+            let p = &mut self.props[i];
+            if (p.pos[0] - x).hypot(p.pos[1] - y) < r {
+                match p.kind {
+                    PropKind::Duck => {
+                        p.age = p.age.max(DUCK_FUSE - 0.14);
+                        i += 1;
+                    }
+                    PropKind::Timed(tool @ (TNT_CRATE | DYNAMITE)) => {
+                        p.age = p.age.max(Self::timed_fuse(tool) - 0.14);
+                        i += 1;
+                    }
+                    PropKind::Rover(SNOWBALL) => {
+                        let [sx, sy] = p.pos;
+                        self.props.swap_remove(i);
+                        for _ in 0..10 {
+                            let life = self.rng.range(0.3, 0.65);
+                            let sz = self.rng.range(0.06, 0.13);
+                            let mut w = self.spawn(Kind::Water, [sx, sy, 0.3], life, sz);
+                            let a = self.rng.f() * TAU;
+                            let v = self.rng.range(2.0, 9.0);
+                            w.vel = [a.cos() * v, a.sin() * v - 2.0, 1.5];
+                            w.rot = w.vel[1].atan2(w.vel[0]);
+                            self.push(w);
+                        }
+                        for _ in 0..4 {
+                            let life = self.rng.range(0.6, 1.1);
+                            let mut sm = self.spawn(Kind::Smoke, [sx, sy, 0.5], life, 0.55);
+                            sm.vel = [self.rng.s() * 1.2, -self.rng.range(2.0, 4.0), 0.6];
+                            sm.grow = 1.3;
+                            sm.color = [0.92, 0.95, 0.99, 0.40];
+                            self.push(sm);
+                        }
+                    }
+                    _ => i += 1,
+                }
+            } else {
+                i += 1;
+            }
+        }
+    }
+
+    /// Knock down standing Bowling Pins near `(x, y)` and trigger Strike/Spare if the rack clears.
+    fn knock_pins_near(&mut self, x: f32, y: f32, radius_u: f32, vx: f32, vy: f32) {
+        let r = radius_u * self.u;
+        let mut hit = false;
+        let mut remaining = 0usize;
+        for p in &mut self.props {
+            if let PropKind::Pin { knocked: false } = p.kind {
+                let d = (p.pos[0] - x).hypot(p.pos[1] - y);
+                if d < r {
+                    hit = true;
+                    p.kind = PropKind::Pin { knocked: true };
+                    p.age = 0.0;
+                    let dir = (p.pos[1] - y).atan2(p.pos[0] - x);
+                    let spd = vx.hypot(vy).clamp(12.0, 28.0);
+                    p.vel = [dir.cos() * spd + self.rng.s() * 4.0, dir.sin() * spd - 8.0];
+                    p.roll = [0.0, self.rng.s() * 14.0];
+                } else {
+                    remaining += 1;
+                }
+            }
+        }
+        if hit {
+            self.play(Sfx::Pins, 0.9, x);
+            if remaining == 0 {
+                self.trigger_bowling_clear();
+            }
+        }
+    }
+
     // Particles -------------------------------------------------------------
 
     fn spawn(&mut self, kind: Kind, pos: [f32; 3], life: f32, size: f32) -> Particle {
@@ -768,6 +859,7 @@ impl Sim {
                         self.mark(3, x, y, [s, s], a, [0.9, 0.0, 0.0, 0.0]);
                         self.tint(x, y, 0.5, Some(0.04), 0.5);
                         self.kill_termites(p.pos[0], p.pos[1], 1.0);
+                        self.heat_props(p.pos[0], p.pos[1], 1.8);
                         if self.rng.f() < 0.35 {
                             let life = self.rng.range(0.9, 1.8);
                             let mut s = self.spawn(Kind::Smoke, [p.pos[0], p.pos[1] - u * 0.6, 1.5], life, 0.5);
@@ -1549,17 +1641,31 @@ impl Sim {
                             STEAMROLLER => {
                                 self.mark(15, px, py, [2.2, 2.6], 0.0, [0.35, 0.45, 0.0, 0.0]);
                                 self.cracks(px, py, 3, (0.8, 2.0), 0.04);
+                                self.dandelions.retain(|d| (d.pos[0] - px).hypot(d.pos[1] - py) > 2.6 * u);
+                                self.knock_pins_near(px, py, 2.6, p.vel[0], p.vel[1]);
                                 self.shake = self.shake.max(0.28);
                             }
                             GREEN_SHELL => {
                                 self.mark(1, px, py, [0.85, 0.85], 0.0, [0.0; 4]);
                                 self.cracks(px, py, 4, (0.8, 1.8), 0.035);
                                 self.sparks(px, py, 4, 10.0, [0.2, 0.95, 0.3, 1.0]);
+                                self.knock_pins_near(px, py, 1.55, p.vel[0], p.vel[1]);
+                                // Ricochet off cast-iron Anvils with metallic clang & sparks!
+                                if let Some(anvil) = self.props.iter().find(|q| matches!(q.kind, PropKind::Anvil) && (q.pos[0] - px).hypot(q.pos[1] - py) < 1.85 * u) {
+                                    let nx = px - anvil.pos[0];
+                                    let ny = py - anvil.pos[1];
+                                    let nl = nx.hypot(ny).max(1.0);
+                                    let spd = p.vel[0].hypot(p.vel[1]).max(14.0);
+                                    p.vel = [nx / nl * spd, ny / nl * spd];
+                                    self.play(Sfx::Clang, 0.85, px);
+                                    self.sparks(px, py, 12, 16.0, [1.0, 0.86, 0.32, 1.0]);
+                                }
                             }
                             BOOMERANG => {
                                 let a = p.vel[1].atan2(p.vel[0]);
                                 self.mark(9, px, py, [0.7, 0.14], a, [0.06, 0.32, 0.0, 0.0]);
                                 self.sparks(px, py, 3, 8.0, [0.2, 0.7, 1.0, 1.0]);
+                                self.knock_pins_near(px, py, 1.55, p.vel[0], p.vel[1]);
                             }
                             PIKACHU => {
                                 let ba = self.rng.f() * TAU;
@@ -1756,6 +1862,17 @@ impl Sim {
                                     other.age = other.age.max(fuse - 0.18);
                                 }
                             }
+                        } else if tool == DYNAMITE {
+                            // 3-stick cluster sub-bursts around the primary dynamite blast!
+                            for k in 0..3 {
+                                let ang = k as f32 * (TAU / 3.0) + self.rng.s() * 0.35;
+                                let dist = self.rng.range(1.6, 2.6) * u;
+                                let (bx, by) = (p.pos[0] + ang.cos() * dist, p.pos[1] + ang.sin() * dist);
+                                let sa = self.rng.f() * TAU;
+                                self.mark(3, bx, by, [1.35, 1.35], sa, [0.95, 0.0, 0.0, 0.0]);
+                                self.cracks(bx, by, 5, (1.2, 2.6), 0.045);
+                                self.sparks(bx, by, 12, 18.0, [1.0, 0.55, 0.12, 1.0]);
+                            }
                         } else if tool == HOLY_GRENADE {
                             let mut g = self.spawn(Kind::Glow, [p.pos[0], p.pos[1], 0.6], 0.5, 8.0);
                             g.color = [1.0, 0.92, 0.45, 1.0];
@@ -1766,11 +1883,36 @@ impl Sim {
                     PropKind::Rover(FIREWORK) => {
                         let [px, py] = p.pos;
                         self.play(Sfx::Boom, 0.85, px);
+                        let mut fl = self.spawn(Kind::Flash, [px, py, 1.0], 0.16, 4.2);
+                        fl.grow = 9.0;
+                        self.push(fl);
+                        let outer_col = PAINTS[self.rng.below(PAINTS.len())];
+                        let inner_col = PAINTS[self.rng.below(PAINTS.len())];
+                        // 2-ring chrysanthemum firework burst!
+                        for i in 0..18 {
+                            let a = i as f32 / 18.0 * TAU + self.rng.s() * 0.08;
+                            let life = self.rng.range(0.45, 0.85);
+                            let mut sp = self.spawn(Kind::Spark, [px, py, 0.6], life, 0.11);
+                            let v = self.rng.range(18.0, 24.0);
+                            sp.vel = [a.cos() * v, a.sin() * v, 2.5];
+                            sp.rot = a;
+                            sp.color = [outer_col[0], outer_col[1], outer_col[2], 1.0];
+                            self.push(sp);
+                        }
+                        for i in 0..12 {
+                            let a = i as f32 / 12.0 * TAU + self.rng.s() * 0.1;
+                            let life = self.rng.range(0.35, 0.65);
+                            let mut sp = self.spawn(Kind::Spark, [px, py, 0.6], life, 0.09);
+                            let v = self.rng.range(9.0, 14.0);
+                            sp.vel = [a.cos() * v, a.sin() * v, 2.0];
+                            sp.rot = a;
+                            sp.color = [inner_col[0], inner_col[1], inner_col[2], 1.0];
+                            self.push(sp);
+                        }
                         for k in 0..4 {
                             let col = PAINTS[self.rng.below(PAINTS.len())];
                             let a = k as f32 * 1.57 + self.rng.f();
                             self.mark(4, px + a.cos() * 1.2 * u, py + a.sin() * 1.2 * u, [1.4, 1.4], 0.0, [col[0], col[1], col[2], 1.0]);
-                            self.sparks(px, py, 16, 22.0, [col[0], col[1], col[2], 1.0]);
                         }
                     }
                     PropKind::Rover(SNOWBALL) => {
@@ -2089,6 +2231,26 @@ impl Sim {
                         self.debris(Kind::Splinter, cx, cy, s);
                     }
                     self.kill_termites(p[0], p[1], 1.4);
+                    // Playful cat swipe bats nearby props sideways!
+                    let sx = a.cos() * 24.0;
+                    let sy = a.sin() * 24.0;
+                    for prop in &mut self.props {
+                        if (prop.pos[0] - p[0]).hypot(prop.pos[1] - p[1]) < 2.8 * u {
+                            prop.vel[0] += sx * 0.45;
+                            prop.vel[1] += sy * 0.45 - 3.0;
+                            match &mut prop.kind {
+                                PropKind::Pin { knocked } if !*knocked => {
+                                    *knocked = true;
+                                    prop.age = 0.0;
+                                }
+                                PropKind::Snail { retract } => {
+                                    *retract = 1.0;
+                                    prop.roll[0] = 2.4;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
                 }
                 if t > 0.42 {
                     self.gesture = None;
@@ -2339,6 +2501,19 @@ impl Sim {
                     self.cracks(x, y, 9, (1.5, 2.6), 0.04);
                     self.mark(16, x, y, [r, r], 0.0, [0.0; 4]);
                     self.tint(x, y, r, Some(0.1), 1.0);
+                    // Suction pop yanks nearby props toward the plunger!
+                    for prop in &mut self.props {
+                        let (dx, dy) = (x - prop.pos[0], y - prop.pos[1]);
+                        let dist = dx.hypot(dy);
+                        if dist > 1.0 && dist < 5.5 * u {
+                            prop.vel[0] += dx / dist * 20.0;
+                            prop.vel[1] += dy / dist * 20.0 - 4.0;
+                            if let PropKind::Pin { knocked: false } = prop.kind {
+                                prop.kind = PropKind::Pin { knocked: true };
+                                prop.age = 0.0;
+                            }
+                        }
+                    }
                     for _ in 0..16 {
                         let s = self.rng.range(0.08, 0.24);
                         self.debris(Kind::Shard, x, y, s);
@@ -2472,6 +2647,7 @@ impl Sim {
                 if input.left {
                     self.hold(Loop::Flame, 0.8, x);
                     self.firing = 1.0;
+                    self.heat_props(x, y, 2.6);
                     for _ in 0..first + self.ticks(dt, 1.0 / 30.0) {
                         let (mx, my) = (x + 2.75 * u, y + 3.0 * u);
                         let life = self.rng.range(0.26, 0.36);
@@ -2562,6 +2738,7 @@ impl Sim {
                     let wy = ly + (y - ly) * k;
                     self.mark(10, wx, wy, [s, s], a, [0.0; 4]);
                     self.tint(wx, wy, 1.1, None, 1.0);
+                    self.extinguish_fire(wx, wy, 2.5);
                     self.dandelions.retain(|d| (d.pos[0] - wx).hypot(d.pos[1] - wy) > 2.2 * u);
                     self.props.retain(|p| !matches!(p.kind, PropKind::Tortoise { .. } | PropKind::Snail { .. } | PropKind::Anvil) || (p.pos[0] - wx).hypot(p.pos[1] - wy) > 2.4 * u);
                     for portal in &mut self.portals {
@@ -2719,6 +2896,28 @@ impl Sim {
                 self.play(Sfx::Swat, 0.95, x);
                 let a = self.rng.s() * 0.2;
                 self.mark(20, x, y, [1.65, 1.45], a, [0.10, 0.38, 0.65, 0.0]);
+                // Startle nearby snails into their shells and make chickens cluck & leap!
+                let mut clucked = false;
+                for prop in &mut self.props {
+                    let d = (prop.pos[0] - x).hypot(prop.pos[1] - y);
+                    if d < 4.5 * u {
+                        match &mut prop.kind {
+                            PropKind::Snail { retract } => {
+                                *retract = 1.0;
+                                prop.roll[0] = 2.6;
+                            }
+                            PropKind::Rover(CHICKEN) => {
+                                let dir = (prop.pos[1] - y).atan2(prop.pos[0] - x);
+                                prop.vel = [dir.cos() * 14.0, dir.sin() * 14.0 - 6.0];
+                                clucked = true;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                if clucked {
+                    self.play(Sfx::Cluck, 0.95, x);
+                }
             }
             EGG => {
                 self.hidden = self.cooldown > 0.0;
@@ -2798,11 +2997,21 @@ impl Sim {
             }
             MAGNIFIER if input.left => {
                 self.hold(Loop::Fire, 0.45, x);
+                self.heat_props(x, y, 1.8);
                 for _ in 0..first + self.ticks(dt, 0.05) {
                     self.kill_termites(x, y, 1.0);
                     let a = self.rng.f() * TAU;
                     self.mark(3, x, y, [0.50, 0.50], a, [1.0, 0.0, 0.0, 0.0]);
+                    let mut glow = self.spawn(Kind::Glow, [x, y, 0.45], 0.10, 1.15);
+                    glow.color = [1.0, 0.95, 0.58, 1.0];
+                    self.push(glow);
                     self.sparks(x, y, 3, 6.0, [1.0, 0.90, 0.30, 1.0]);
+                    if self.rng.f() < 0.28 {
+                        let life = self.rng.range(1.0, 1.9);
+                        let mut f = self.spawn(Kind::Fire, [x, y, 0.35], life, 0.55);
+                        f.flag = 1;
+                        self.push(f);
+                    }
                 }
             }
             SPRAY_PAINT if input.left => {
@@ -2870,6 +3079,7 @@ impl Sim {
             FREEZE_RAY if input.left => {
                 self.hold(Loop::Freeze, 0.72, x);
                 self.firing = 1.0;
+                self.extinguish_fire(x, y, 2.5);
                 for _ in 0..first + self.ticks(dt, 0.045) {
                     self.kill_termites(x, y, 1.8);
                     let (r, ox, oy, a) = (self.rng.range(1.1, 1.8), self.rng.s() * 0.5 * u, self.rng.s() * 0.5 * u, self.rng.f() * TAU);
@@ -4014,5 +4224,57 @@ mod tests {
         }
         assert!(s.props.is_empty(), "domino chain should detonate both TNT crates");
         assert!(s.sfx.iter().filter(|e| e.0 == Sfx::Boom).count() >= 2);
+    }
+
+    #[test]
+    fn water_and_freeze_ray_extinguish_fire() {
+        for ext_tool in [WASH, FREEZE_RAY] {
+            let mut s = sim();
+            let mut f = s.spawn(Kind::Fire, [320.0, 240.0, 0.3], 5.0, 0.8);
+            f.flag = 1;
+            s.push(f);
+            assert!(s.particles.iter().any(|p| p.kind == Kind::Fire));
+            s.select(ext_tool);
+            lift(&mut s);
+            hold(&mut s, [320.0, 240.0], 0.1);
+            assert!(s.particles.iter().all(|p| p.kind != Kind::Fire), "tool {ext_tool} should extinguish fire");
+            assert!(s.particles.iter().any(|p| p.kind == Kind::Smoke), "extinguishing fire should produce steam");
+        }
+    }
+
+    #[test]
+    fn cat_paw_bats_props_and_green_shell_knocks_pins() {
+        let mut s = sim();
+        s.select(SNAIL);
+        lift(&mut s);
+        hold(&mut s, [320.0, 240.0], 0.05);
+        s.select(PAW);
+        lift(&mut s);
+        hold(&mut s, [320.0, 240.0], 0.25);
+        let snail = s.props.iter().find(|p| matches!(p.kind, PropKind::Snail { .. })).expect("snail present");
+        assert!(matches!(snail.kind, PropKind::Snail { retract } if retract > 0.5), "cat paw swipe should startle snail");
+
+        // Green Shell knocking down a standing bowling pin
+        let mut s2 = sim();
+        s2.props.push(Prop { kind: PropKind::Pin { knocked: false }, pos: [340.0, 240.0], vel: [0.0; 2], age: 0.0, roll: [0.0; 2], travelled: 0.0 });
+        s2.props.push(Prop { kind: PropKind::Rover(GREEN_SHELL), pos: [300.0, 240.0], vel: [20.0, 0.0], age: 0.0, roll: [0.0; 2], travelled: 0.0 });
+        for _ in 0..25 {
+            s2.step(1.0 / 60.0, Input::default(), true);
+        }
+        assert!(s2.sfx.iter().any(|e| e.0 == Sfx::Pins), "green shell should knock down standing pins");
+    }
+
+    #[test]
+    fn fire_ignites_tnt_crate() {
+        let mut s = sim();
+        s.select(TNT_CRATE);
+        lift(&mut s);
+        hold(&mut s, [320.0, 240.0], 0.05);
+        assert_eq!(s.props.len(), 1);
+        s.select(MAGNIFIER);
+        lift(&mut s);
+        hold(&mut s, [320.0, 240.0], 0.25);
+        assert!(s.props.is_empty(), "magnifier heat should rapidly ignite TNT crate");
+        assert!(s.sfx.iter().any(|e| e.0 == Sfx::Boom));
     }
 }

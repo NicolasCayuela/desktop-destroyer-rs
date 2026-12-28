@@ -226,9 +226,14 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
         case 18: { // geometric / screen effect: c.w = 0 white eraser, 1 vacuum checkerboard, 2 BSOD blue, 3 bevelled block
             let mode = i32(v.c.w + 0.5);
             if (mode == 0) {
-                let a = smoothstep(1.0, 0.72, r);
-                o.col = vec4f(vec3f(0.97, 0.97, 0.96), a * 0.95);
-                o.surf = vec4f(0.0, 0.1, 0.0, a);
+                // Soft rubber smudge streaks + tiny pink/white eraser crumb flecks
+                let smudge = 0.88 + 0.12 * fbm(vec2f(v.px.x * 0.18, v.px.y * 0.06) + seed * 17.0);
+                let a = smoothstep(1.0, 0.64, r + (fbm(sp * 3.0) - 0.5) * 0.16) * smoothstep(1.0, 0.88, r);
+                let crumb = smoothstep(0.18, 0.06, voronoi(sp * 9.0 + seed * 23.0).x) * step(0.76, hash2(floor(sp * 9.0) + seed)) * smoothstep(0.95, 0.55, r);
+                var c = vec3f(0.96, 0.95, 0.93) * smudge;
+                c = mix(c, vec3f(0.96, 0.72, 0.76), crumb * 0.75);
+                o.col = vec4f(c, max(a * 0.94, crumb * 0.88));
+                o.surf = vec4f(0.06 * crumb, 0.12, 0.0, max(a, crumb));
             } else if (mode == 1) {
                 let a = smoothstep(1.0, 0.78, r);
                 let chk = (i32(floor(v.px.x / 14.0)) + i32(floor(v.px.y / 14.0))) & 1;
@@ -386,10 +391,15 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 o.col = vec4f(v.c.rgb, a);
                 o.surf = vec4f(0.02, 0.35, 0.0, a);
             } else {
-                let edge = smoothstep(1.0, 0.85, abs(v.uv.x)) * smoothstep(1.0, 0.82, abs(v.uv.y));
-                let nap = 0.75 + 0.25 * vnoise(v.px * 0.35);
-                o.col = vec4f(v.c.rgb * nap, edge * 0.92);
-                o.surf = vec4f(0.04 * nap, 0.5, 0.0, edge);
+                // Dry-brush fbm edge stippling & micro-nap paint roller texture
+                let dry = (fbm(vec2f(v.uv.x * 4.5 + seed * 13.0, v.uv.y * 14.0)) - 0.5) * 0.22;
+                let edge_x = smoothstep(1.0, 0.78, abs(v.uv.x) + dry * 0.55);
+                let edge_y = smoothstep(1.0, 0.76, abs(v.uv.y) + dry);
+                let edge = edge_x * edge_y * smoothstep(1.0, 0.94, max(abs(v.uv.x), abs(v.uv.y)));
+                let nap = 0.76 + 0.24 * vnoise(v.px * 0.42) + 0.08 * (fbm(v.px * 0.15) - 0.5);
+                let stipple = smoothstep(0.18, 0.72, edge + 0.35 * vnoise(v.px * 0.65));
+                o.col = vec4f(v.c.rgb * nap, edge * stipple * 0.94);
+                o.surf = vec4f(0.045 * nap, 0.52, 0.0, edge * stipple);
             }
         }
         case 23: { // glowing tapered plasma slash (c.w=0) or 2-octave forked lightning bolt (c.w=1)
