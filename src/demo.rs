@@ -31,6 +31,21 @@ pub fn save_png(path: &Path, img: &Image) -> Result<(), String> {
     e.write_header().and_then(|mut w| w.write_image_data(&img.px)).map_err(|e| e.to_string())
 }
 
+fn load_png(path: &Path) -> Result<Image, String> {
+    let f = fs::File::open(path).map_err(|e| e.to_string())?;
+    let mut dec = png::Decoder::new(std::io::BufReader::new(f));
+    dec.set_transformations(png::Transformations::ALPHA | png::Transformations::EXPAND);
+    let mut reader = dec.read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let px = match info.color_type {
+        png::ColorType::Rgba => buf[..info.buffer_size()].to_vec(),
+        png::ColorType::Rgb => buf[..info.buffer_size()].chunks_exact(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        _ => return Err(format!("unsupported PNG color type: {:?}", info.color_type)),
+    };
+    Ok(Image { w: info.width, h: info.height, px })
+}
+
 /// A made-up desktop, so that no real screen content ends up in the pictures.
 fn desktop(w: u32, h: u32) -> Image {
     let mut img = Image { w, h, px: Vec::with_capacity((w * h * 4) as usize) };
@@ -129,7 +144,12 @@ pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
     gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
     save_png(&dir.join("title.png"), &gpu.render_image(title, &crate::title_frame(title, 0.0, 0, None, None)))?;
 
-    let img = desktop(size.0, size.1);
+    let img = if let Ok(p) = std::env::var("DESKTOP_DESTROYER_BG") {
+        load_png(Path::new(&p))?
+    } else {
+        desktop(size.0, size.1)
+    };
+    let size = (img.w, img.h);
     gpu.set_panel(&fonts.menu(Game::cell_size(size.0, size.1), 0));
     gpu.set_desktop(&img);
     let mut s = Stage { gpu, game: Game::new(&img, 11), size };
@@ -270,20 +290,63 @@ pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
     if !only.is_empty() && !only.contains(&"mayhem") {
         return Ok(());
     }
-    // everything together, then the menu on top
+    // Full multi-tool mayhem showcase across the whole desktop!
     s.gpu.set_desktop(&img);
     s.game = Game::new(&img, 77);
-    for (tool, y) in [(COLOR, 0.2), (MACHINE_GUN, 0.8), (HAMMER, 0.55), (FLAME, 0.35)] {
-        s.game.select(tool);
-        s.run(DT, false, |_| [0.1, y]);
-        if tool == HAMMER {
-            for i in 0..4 {
-                s.click([0.6 + 0.08 * i as f32, y]);
-            }
-        } else {
-            s.run(2.4, true, |t| [0.15 + 0.5 * t, y + 0.05 * (t * 9.0).sin()]);
-        }
+    s.game.dock_on = false;
+    s.game.dock_peek = 0.0;
+    // 1. Glossy paint splats on top-left Explorer window
+    s.game.select(COLOR);
+    s.run(DT, false, |_| [0.14, 0.16]);
+    s.run(1.8, true, |t| [0.14 + 0.30 * t, 0.16 + 0.07 * (t * 9.0).sin()]);
+    // 2. Freeze ray frost patch on top-right sky
+    s.game.select(FREEZE_RAY);
+    s.run(DT, false, |_| [0.76, 0.14]);
+    s.run(1.0, true, |t| [0.76 + 0.14 * t, 0.14 + 0.08 * (t * 6.0).sin()]);
+    // 3. Chainsaw slicing through the Explorer window
+    s.game.select(CHAINSAW);
+    s.run(DT, false, |_| [0.15, 0.42]);
+    s.run(1.1, true, |t| [0.15 + 0.28 * t, 0.44 + 0.06 * (t * 8.0).sin()]);
+    // 4. Hammer shattered glass craters
+    s.game.select(HAMMER);
+    for p in [[0.24, 0.28], [0.46, 0.22], [0.64, 0.20], [0.58, 0.56], [0.80, 0.50]] {
+        s.click(p);
     }
+    // 5. Machine gun bullet holes across the PowerShell Terminal
+    s.game.select(MACHINE_GUN);
+    s.run(DT, false, |_| [0.52, 0.64]);
+    s.run(1.3, true, |t| [0.52 + 0.34 * t, 0.64 + 0.07 * (t * 10.0).sin()]);
+    // 6. Lightsaber molten cyan slash across the Terminal
+    s.game.select(LIGHTSABER);
+    s.run(DT, false, |_| [0.55, 0.38]);
+    s.run(0.65, true, |t| [0.55 + 0.22 * t, 0.38 + 0.26 * t]);
+    // 7. Linked Blue & Orange Portals
+    s.game.select(PORTAL_GUN);
+    s.click([0.10, 0.68]);
+    s.click([0.90, 0.32]);
+    // 8. Termites chewing tunnels
+    s.game.select(TERMITE);
+    for i in 0..8 {
+        s.click([0.32 + 0.025 * i as f32, 0.72 + 0.02 * (i % 3) as f32]);
+    }
+    // 9. Tortoise + dandelions & Snail with slime trail on bottom-left
+    s.game.select(TORTOISE);
+    s.click([0.18, 0.80]);
+    s.game.select(SNAIL);
+    s.click([0.30, 0.84]);
+    // 10. Sackboy + Pikachu + Ray Gun plasma burns
+    s.game.select(SACKBOY);
+    s.click([0.84, 0.76]);
+    s.game.select(RAY_GUN);
+    for p in [[0.72, 0.42], [0.78, 0.46]] {
+        s.click(p);
+    }
+    // 11. Blazing Flamethrower fire across the center-left
+    s.game.select(FLAME);
+    s.run(DT, false, |_| [0.28, 0.34]);
+    s.run(1.8, true, |t| [0.28 + 0.34 * t, 0.34 + 0.07 * (t * 7.0).sin()]);
+    // Let creatures & fire come alive for a brief moment
+    s.run(1.2, false, |_| [0.64, 0.42]);
     save_png(&dir.join("mayhem.png"), &s.shot())?;
     s.run(1.0, false, |_| [0.62, 0.62]);
     s.run(DT, false, |_| [0.633, 0.95]);
@@ -302,7 +365,12 @@ pub fn bench(only: &[&str]) -> Result<(), String> {
     let instance = crate::gpu::instance();
     let mut gpu = Gpu::new(&instance, None, |_| wgpu::TextureFormat::Rgba8Unorm, &fonts.stamps(), None, true)?;
     println!("{} at {}x{}", gpu.adapter_name, size.0, size.1);
-    let img = desktop(size.0, size.1);
+    let img = if let Ok(p) = std::env::var("DESKTOP_DESTROYER_BG") {
+        load_png(Path::new(&p))?
+    } else {
+        desktop(size.0, size.1)
+    };
+    let size = (img.w, img.h);
     for (tool, name) in NAMES.iter().enumerate().filter(|(_, n)| only.is_empty() || only.contains(n)) {
         let compile = gpu.compile(tool);
         gpu.set_desktop(&img);
