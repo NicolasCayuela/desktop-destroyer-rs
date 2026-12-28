@@ -76,6 +76,7 @@ pub enum Sfx {
     TortoiseChomp,
     LeafRustle,
     SnailRetract,
+    Spare,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -107,7 +108,7 @@ impl Loop {
 }
 
 impl Sfx {
-    pub const COUNT: usize = 81;
+    pub const COUNT: usize = 82;
     pub fn index(self) -> usize {
         match self {
             Sfx::Smash(k) => k as usize,
@@ -176,6 +177,7 @@ impl Sfx {
             Sfx::TortoiseChomp => 78,
             Sfx::LeafRustle => 79,
             Sfx::SnailRetract => 80,
+            Sfx::Spare => 81,
         }
     }
 }
@@ -971,6 +973,16 @@ impl Bank {
         voice(&mut v, |t| 240.0 + 480.0 * (t / 0.14).min(1.0), |t| env(t, 0.006, 0.14), &[1.0, 0.35]);
         burst(&mut v, r, 0.02, (1600.0, 700.0), 3.2, 0.42, 0.004, 0.06, true);
         sfx.push(finish(v, 0.80));
+        // 81 Spare: upbeat two-chord Wii-style "Nice Spare!" chime & sparkle fanfare
+        let mut v = vec![0.0; len(1.15)];
+        for (at, hz, dur) in [
+            (0.00, 523.25, 0.20), (0.09, 659.25, 0.22), (0.18, 783.99, 0.26),
+            (0.30, 1046.5, 0.65), (0.30, 783.99, 0.60), (0.30, 659.25, 0.55),
+        ] {
+            ping(&mut v, at, hz, 0.55, dur);
+        }
+        room(&mut v, 0.45, 1.0);
+        sfx.push(finish(v, 0.90));
 
         let mut loops = vec![engine(r, 1.6, 31.0, 0.10, 0.0), engine(r, 1.2, 118.0, 0.03, 1.0)];
         // machine gun, 14 rounds per second like the simulation
@@ -1084,8 +1096,101 @@ impl Bank {
             ba.run(n, 620.0 + 900.0 * pulse, 2.4).1 * pulse * 0.9 + (TAU * 160.0 * t).sin() * pulse * 0.25
         });
         loops.push(seamless(v, 1.0, 0.60));
+        // Optional local WAV overrides in sounds/<name>.wav (ignored by git)
+        for (slot, file) in [
+            (Sfx::Pins.index(), "bowling-pins.wav"),
+            (Sfx::Strike.index(), "bowling-strike.wav"),
+            (Sfx::Spare.index(), "bowling-spare.wav"),
+            (Sfx::CymbalClap.index(), "monkey-bomb.wav"),
+            (Sfx::RayGun.index(), "ray-gun.wav"),
+            (Sfx::ThunderBoom.index(), "thundergun.wav"),
+            (Sfx::ZombieGroan.index(), "zombie-groan.wav"),
+            (Sfx::Portal.index(), "portal-gun.wav"),
+            (Sfx::GravityPunt.index(), "gravity-gun.wav"),
+            (Sfx::Lightsaber.index(), "lightsaber.wav"),
+            (Sfx::C4Beep.index(), "c4-bomb.wav"),
+            (Sfx::HolyChoir.index(), "holy-grenade.wav"),
+            (Sfx::CreeperHiss.index(), "creeper.wav"),
+            (Sfx::SonicRing.index(), "sonic.wav"),
+            (Sfx::PacChomp.index(), "pac-man.wav"),
+            (Sfx::PikaZap.index(), "pikachu.wav"),
+            (Sfx::StarSpit.index(), "kirby.wav"),
+            (Sfx::KeyUnlock.index(), "keyblade.wav"),
+            (Sfx::ShellBonk.index(), "green-shell.wav"),
+            (Sfx::SheepBaa.index(), "super-sheep.wav"),
+            (Sfx::StickerPop.index(), "sackboy.wav"),
+            (Sfx::BfgBlast.index(), "bfg-9000.wav"),
+            (Sfx::NeedlerShot.index(), "needler.wav"),
+            (Sfx::PlasmaShot.index(), "arm-cannon.wav"),
+            (Sfx::BlockBreak.index(), "diamond-pickaxe.wav"),
+            (Sfx::TetrisDrop.index(), "tetromino.wav"),
+        ] {
+            if let Some(wav) = load_wav_override(file) {
+                sfx[slot] = wav;
+            }
+        }
         Self { sfx, loops }
     }
+}
+
+/// Load a local 16-bit PCM or 32-bit float WAV from `sounds/<file>` and resample to `RATE` mono f32.
+fn load_wav_override(file: &str) -> Option<Vec<f32>> {
+    let bytes = std::fs::read(std::path::Path::new("sounds").join(file)).ok()?;
+    if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let (mut fmt, mut ch, mut sr, mut bits) = (0u16, 1u16, RATE as u32, 16u16);
+    let mut data: Option<&[u8]> = None;
+    let mut i = 12usize;
+    while i + 8 <= bytes.len() {
+        let id = &bytes[i..i + 4];
+        let sz = u32::from_le_bytes(bytes[i + 4..i + 8].try_into().ok()?) as usize;
+        let end = (i + 8 + sz).min(bytes.len());
+        if id == b"fmt " && end >= i + 24 {
+            fmt = u16::from_le_bytes([bytes[i + 8], bytes[i + 9]]);
+            ch = u16::from_le_bytes([bytes[i + 10], bytes[i + 11]]).max(1);
+            sr = u32::from_le_bytes(bytes[i + 12..i + 16].try_into().ok()?).max(8000);
+            bits = u16::from_le_bytes([bytes[i + 22], bytes[i + 23]]);
+        } else if id == b"data" {
+            data = Some(&bytes[i + 8..end]);
+        }
+        i = i + 8 + sz + (sz & 1);
+    }
+    let raw = data?;
+    let mono: Vec<f32> = match (fmt, bits) {
+        (1, 16) => raw
+            .chunks_exact(2 * ch as usize)
+            .map(|fr| {
+                let sum: f32 = (0..ch as usize)
+                    .map(|c| i16::from_le_bytes([fr[c * 2], fr[c * 2 + 1]]) as f32 / 32768.0)
+                    .sum();
+                sum / ch as f32
+            })
+            .collect(),
+        (3, 32) => raw
+            .chunks_exact(4 * ch as usize)
+            .map(|fr| {
+                let sum: f32 = (0..ch as usize)
+                    .map(|c| f32::from_le_bytes(fr[c * 4..c * 4 + 4].try_into().unwrap_or([0; 4])))
+                    .sum();
+                sum / ch as f32
+            })
+            .collect(),
+        _ => return None,
+    };
+    if mono.len() < 64 {
+        return None;
+    }
+    let out_len = ((mono.len() as u64 * RATE as u64) / sr as u64).max(1) as usize;
+    let mut out = Vec::with_capacity(out_len);
+    for k in 0..out_len {
+        let pos = k as f32 * (sr as f32 / SR);
+        let idx = (pos as usize).min(mono.len() - 1);
+        let next = (idx + 1).min(mono.len() - 1);
+        let f = pos - idx as f32;
+        out.push((mono[idx] * (1.0 - f) + mono[next] * f).clamp(-1.0, 1.0));
+    }
+    Some(out)
 }
 
 #[cfg(test)]

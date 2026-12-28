@@ -338,6 +338,9 @@ pub struct Sim {
     tetris_heights: Vec<u16>,
     /// Active dandelion & grass tufts waiting to be munched by tortoises or nibbled by snails.
     dandelions: Vec<Dandelion>,
+    /// Current 10-pin bowling rack center (moves to a fresh random spot after each frame) & throw count.
+    pin_rack: [f32; 2],
+    bowling_throw: u8,
     /// Outputs, drained by the host every frame.
     pub decals: Vec<Inst>,
     pub sfx: Vec<(Sfx, f32, f32)>,
@@ -402,6 +405,8 @@ impl Sim {
             portals: [None, None],
             tetris_heights: vec![0; ((w as f32) / (0.9 * 32.0 * (h as f32 / 1000.0).max(1.0))).ceil() as usize + 6],
             dandelions: Vec::new(),
+            pin_rack: [w as f32 * 0.5, h as f32 * 0.24],
+            bowling_throw: 0,
             decals: Vec::new(),
             sfx: Vec::new(),
             loops: [(0.0, 0.0); Loop::COUNT],
@@ -443,11 +448,13 @@ impl Sim {
         self.props.iter().filter(|p| !matches!(p.kind, PropKind::Pin { .. })).count()
     }
 
-    /// Place a classic 10-pin bowling triangle near the top-center of the screen.
+    /// Place a classic 10-pin bowling triangle at a fresh random spot on the desktop!
     fn rack_pins(&mut self) {
         let u = self.u;
-        let cx = self.w * 0.5;
-        let top_y = self.h * 0.22;
+        let cx = self.rng.range(self.w * 0.22, self.w * 0.78);
+        let top_y = self.rng.range(self.h * 0.16, self.h * 0.52);
+        self.pin_rack = [cx, top_y + 1.5 * u];
+        self.bowling_throw = 0;
         for row in 0..4 {
             for col in 0..=row {
                 let x = cx + (col as f32 - row as f32 * 0.5) * 1.65 * u;
@@ -1579,9 +1586,11 @@ impl Sim {
                         self.play(Sfx::Pins, 1.0, p.pos[0]);
                         self.shake = self.shake.max(0.35);
                         if remaining == 0 {
-                            self.play(Sfx::Strike, 1.0, self.w * 0.5);
+                            let is_strike = self.bowling_throw <= 1;
+                            self.play(if is_strike { Sfx::Strike } else { Sfx::Spare }, 1.0, self.pin_rack[0]);
+                            let col = if is_strike { [1.0, 0.88, 0.15, 1.0] } else { [0.25, 1.0, 0.52, 1.0] };
                             for k in 0..5 {
-                                self.sparks(self.w * (0.25 + 0.12 * k as f32), self.h * 0.25, 16, 22.0, [1.0, 0.88, 0.15, 1.0]);
+                                self.sparks(self.pin_rack[0] + (k as f32 - 2.0) * 2.2 * u, self.pin_rack[1], 16, 22.0, col);
                             }
                         }
                     }
@@ -2188,20 +2197,25 @@ impl Sim {
                 }
             }
             BOWLING => {
+                // Keep pins ALWAYS visible while Bowling is active; auto re-rack at a new random spot once cleared!
+                if !self.props.iter().any(|p| matches!(p.kind, PropKind::Pin { .. })) {
+                    self.rack_pins();
+                }
                 self.hidden = self.cooldown > 0.0;
                 if click && self.cooldown <= 0.0 && self.props.len() < 28 {
                     if !self.props.iter().any(|p| matches!(p.kind, PropKind::Pin { knocked: false })) {
                         self.rack_pins();
                     }
+                    self.bowling_throw = self.bowling_throw.saturating_add(1);
                     self.cooldown = 0.6;
                     self.hidden = true;
                     let mut v = self.speed;
                     let n = v[0].hypot(v[1]);
                     if n < 6.0 {
-                        let dx = self.w * 0.5 - x;
-                        let dy = self.h * 0.25 - y;
+                        let dx = self.pin_rack[0] - x;
+                        let dy = self.pin_rack[1] - y;
                         let d = dx.hypot(dy).max(1.0);
-                        v = [dx / d * 26.0, dy / d * 26.0];
+                        v = [dx / d * 28.0, dy / d * 28.0];
                     } else {
                         let k = n.clamp(18.0, 42.0) / n;
                         v = [v[0] * k, v[1] * k];
@@ -2437,20 +2451,80 @@ impl Sim {
         match self.tool {
             AXE if click => {
                 self.press = 0.85;
-                self.kill_termites(x, y, 2.0);
+                self.motif += 1;
+                let heavy = self.motif % 3 == 0; // Every 3rd chop is a deep "TIMBER!" splitting cleave!
+                self.kill_termites(x, y, if heavy { 2.8 } else { 2.0 });
                 self.play(Sfx::Slash, 1.0, x);
-                let a = -0.65 + self.rng.s() * 0.25;
-                self.mark(9, x, y, [3.0, 0.20], a, [0.12, 0.50, 0.0, 0.0]);
-                self.cracks(x, y, 5, (1.4, 3.0), 0.042);
-                for _ in 0..18 { let s = self.rng.range(0.10, 0.28); self.debris(Kind::Splinter, x, y, s); }
+                if heavy {
+                    self.play(Sfx::BlockBreak, 0.9, x);
+                    self.shake = self.shake.max(0.45);
+                }
+                // Aligned with the vertical-tilted axe blade (~1.38 rad)!
+                let a = 1.38 + self.rng.s() * 0.12;
+                let len = if heavy { 4.2 } else { 3.1 };
+                let wid = if heavy { 0.34 } else { 0.22 };
+                self.mark(9, x, y, [len, wid], a, [if heavy { 0.20 } else { 0.13 }, 0.65, 0.0, 0.0]);
+                // Split screen wedges & wood/glass chips flying perpendicular to the blade!
+                let perp = a + PI * 0.5;
+                for side in [-1.0f32, 1.0] {
+                    let mut ch = self.spawn(Kind::Chunk, [x + perp.cos() * side * 0.4 * u, y + perp.sin() * side * 0.4 * u, 0.5], 0.9, if heavy { 0.52 } else { 0.36 });
+                    ch.vel = [perp.cos() * side * self.rng.range(9.0, 16.0), perp.sin() * side * self.rng.range(9.0, 16.0) - 5.0, 4.0];
+                    ch.gravity = 24.0;
+                    ch.spin = side * 12.0;
+                    ch.color = self.pixel(x, y);
+                    self.push(ch);
+                }
+                self.cracks(x, y, if heavy { 9 } else { 5 }, (1.6, if heavy { 4.2 } else { 3.0 }), 0.045);
+                for _ in 0..if heavy { 28 } else { 18 } { let s = self.rng.range(0.10, 0.28); self.debris(Kind::Splinter, x, y, s); }
             }
             FRYING_PAN if click => {
                 self.press = 0.9;
-                self.kill_termites(x, y, 2.6);
-                self.play(Sfx::Clang, 0.95, x);
-                self.shake = self.shake.max(0.45);
-                self.mark(15, x, y, [2.2, 2.2], 0.0, [0.46, 0.35, 0.0, 0.0]);
-                self.cracks(x, y, 8, (1.4, 3.0), 0.045);
+                self.motif += 1;
+                self.kill_termites(x, y, 2.8);
+                self.play(Sfx::Clang, 1.0, x);
+                self.shake = self.shake.max(0.50);
+                // Sizzling hot cast-iron pan dent + scorch heat
+                let sc_a = self.rng.f() * TAU;
+                self.mark(15, x, y, [2.4, 2.4], 0.0, [0.50, 0.42, 0.0, 0.0]);
+                self.mark(4, x, y, [2.1, 2.1], sc_a, [0.45, 0.0, 0.0, 0.0]);
+                // Comic knockback: send nearby props flying!
+                for p in &mut self.props {
+                    let (dx, dy) = (p.pos[0] - x, p.pos[1] - y);
+                    let dist = dx.hypot(dy);
+                    if dist < 5.5 * u && dist > 1.0 {
+                        let k = 28.0 / dist;
+                        p.vel[0] += dx * k;
+                        p.vel[1] += dy * k - 8.0;
+                        if let PropKind::Pin { knocked: false } = p.kind {
+                            p.kind = PropKind::Pin { knocked: true };
+                            p.age = 0.0;
+                        }
+                    }
+                }
+                // Ring of cartoon golden impact stars!
+                for i in 0..12 {
+                    let ang = i as f32 / 12.0 * TAU + self.rng.s() * 0.15;
+                    let mut st = self.spawn(Kind::Spark, [x + ang.cos() * 0.6 * u, y + ang.sin() * 0.6 * u, 0.7], 0.48, 0.18);
+                    st.vel = [ang.cos() * 14.0, ang.sin() * 14.0, 2.5];
+                    st.color = [1.0, 0.90, 0.15, 1.0];
+                    self.push(st);
+                }
+                // Every 2nd whack fries a sizzling sunny-side-up egg right on the hot skillet spot!
+                if self.motif % 2 == 0 {
+                    self.play(Sfx::EggCrack, 0.75, x);
+                    let ea = self.rng.f() * TAU;
+                    self.mark(20, x, y, [1.75, 1.55], ea, [0.97, 0.95, 0.90, 2.0]);
+                    self.mark(20, x + 0.12 * u, y - 0.06 * u, [0.62, 0.62], 0.0, [1.0, 0.68, 0.06, 2.0]);
+                    for _ in 0..6 {
+                        let sx = x + self.rng.s() * 0.8 * u;
+                        let sy = y + self.rng.s() * 0.5 * u;
+                        let mut sm = self.spawn(Kind::Smoke, [sx, sy, 0.6], 0.85, 0.45);
+                        sm.vel = [self.rng.s() * 1.5, -3.5, 0.8];
+                        sm.grow = 1.6;
+                        sm.color = [0.95, 0.95, 0.96, 0.35];
+                        self.push(sm);
+                    }
+                }
             }
             BOXING_GLOVE if click => {
                 self.press = 1.0;
@@ -2708,16 +2782,29 @@ impl Sim {
                 self.props.push(Prop { kind: PropKind::Timed(self.tool), pos: [x, y], vel: v, age: 0.0, roll: [0.0; 2], travelled: 0.0 });
                 self.mark(3, x, y, [0.4, 0.4], 0.0, [0.5, 0.0, 0.0, 0.0]);
                 if self.tool == MONKEY_BOMB {
-                    // Spawn a swarm of 6 Call of Duty Zombies shambling toward the Monkey Bomb!
+                    // Spawn 6 Call of Duty Zombies from random places all across the screen & edges!
                     self.play(Sfx::ZombieGroan, 0.95, x);
-                    for k in 0..6 {
+                    for _ in 0..6 {
                         if self.props.len() >= 36 {
                             break;
                         }
-                        let ang = k as f32 * (TAU / 6.0) + self.rng.s() * 0.35;
-                        let dist = self.rng.range(6.5, 10.5) * u;
-                        let zx = (x + ang.cos() * dist).clamp(u, self.w - u);
-                        let zy = (y + ang.sin() * dist).clamp(u, self.h - u);
+                        let (mut zx, mut zy) = if self.rng.f() < 0.55 {
+                            // Emerge from a random screen edge
+                            match self.rng.below(4) {
+                                0 => (u, self.rng.range(u, self.h - u)),
+                                1 => (self.w - u, self.rng.range(u, self.h - u)),
+                                2 => (self.rng.range(u, self.w - u), u),
+                                _ => (self.rng.range(u, self.w - u), self.h - u),
+                            }
+                        } else {
+                            // Spawn at a random spot anywhere across the desktop
+                            (self.rng.range(u, self.w - u), self.rng.range(u, self.h - u))
+                        };
+                        if (zx - x).hypot(zy - y) < 4.5 * u {
+                            let a = self.rng.f() * TAU;
+                            zx = (x + a.cos() * 7.5 * u).clamp(u, self.w - u);
+                            zy = (y + a.sin() * 7.5 * u).clamp(u, self.h - u);
+                        }
                         let phase = self.rng.f() * TAU;
                         self.props.push(Prop {
                             kind: PropKind::Zombie,

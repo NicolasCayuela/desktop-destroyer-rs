@@ -7,3 +7,6 @@
 /models/*.glb
 /models/*.gltf
 /models/*.rot
+
+# Local custom sound overrides: never committed to the public repo
+/sounds/*.wav
