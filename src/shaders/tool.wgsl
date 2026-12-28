@@ -184,18 +184,48 @@ fn map(p0: vec3f) -> vec2f {
         r.x = smin(r.x, (length(vec2f(q.y - 0.72 - 0.14 * hx, q.z)) - mix(0.40, 0.05, hx)) * 0.8 + max(0.0, max(-q.x - 2.8, q.x + 0.6)), 0.12);
         r.x = max(r.x, -box3(q - vec3f(1.45, 1.05, 0.0), vec3f(0.13, 0.3, 0.13), 0.0)); // hardy hole
         r.y = select(21.0, 1.0, q.y > 1.045);
-    } else if (TOOL == 10) { // cream pie
-        let a = -0.55 + 2.2 * PRESS; let q = vec3f(p.x, rot(p.yz - vec2f(0.0, 0.9), a)); OBJ = q;
-        let h = vec3f(q.z, q.x, q.y); let rr = length(q.xy); let an = atan2(q.y, q.x);
-        r = u2(r, cylx(h, -0.45, -0.12, 1.45 + 0.35 * smoothstep(-0.45, -0.1, q.z), 0.05) * 0.8, 1.0);
-        r = u2(r, (length(vec2f(rr - 1.72, q.z + 0.06)) - 0.17 - 0.035 * sin(an * 26.0)) * 0.8, 23.0);
-        var c = ell(q - vec3f(0.0, 0.0, -0.05), vec3f(1.62, 1.62, 0.62));
-        let k = 6.2832 / 9.0; let s = (fract(an / k) - 0.5) * k; let d = vec3f(rr * cos(s) - 1.15, rr * sin(s), q.z - 0.33);
-        let sw = 0.045 * sin(atan2(d.y, d.x) * 5.0 + d.z * 16.0);
-        c = smin(c, ell(d, vec3f(0.36, 0.36, 0.40)) + sw, 0.12);
-        let t = q - vec3f(0.0, 0.0, 0.62);
-        c = smin(c, ell(t, vec3f(0.52, 0.52, 0.48)) + 0.05 * sin(atan2(t.y, t.x) * 6.0 + t.z * 14.0), 0.15);
-        r = u2(r, c * 0.8, 22.0);
+    } else if (TOOL == 10) { // cream pie held & thrown by a hand! (FIRE > 0.5 = flying pie alone; PRESS = throw follow-through)
+        let flying = FIRE > 0.5;
+        let swing = select(PRESS, 0.0, flying || ICON > 0.5);
+        // 1. Open throwing hand underneath the pie (hidden on the flying lobbed pie)
+        if (!flying) {
+            // Hand pushes forward & tilts up during the throw follow-through
+            let hp0 = p - vec3f(-0.35 * swing, 0.55 * swing, 0.05 + 0.35 * swing);
+            let hp = vec3f(hp0.x, rot(hp0.yz, -0.35 + 0.85 * swing));
+            // Open palm cradling the bottom of the pie tin
+            var h = ell(hp - vec3f(0.45, -1.15, 0.28), vec3f(0.95, 0.82, 0.34));
+            // 4 splayed fingers supporting the tin rim (spread slightly wider on throw!)
+            for (var i = 0; i < 4; i++) {
+                let k = f32(i) - 1.5;
+                let fa = k * (0.24 + 0.08 * swing);
+                let base = vec3f(0.25 + k * 0.34, -0.58, 0.34);
+                let tip = vec3f(0.05 + k * 0.44 + sin(fa) * 0.2, 0.42 + 0.25 * swing - abs(k) * 0.14, 0.46 + 0.15 * swing);
+                h = smin(h, cap3(hp, base, tip, 0.17), 0.14);
+            }
+            // Thumb bracing the left side
+            h = smin(h, cap3(hp, vec3f(-0.32, -1.15, 0.32), vec3f(-1.05, -0.35 + 0.2 * swing, 0.48), 0.19), 0.18);
+            // Wrist + white shirt cuff + jacket sleeve trailing bottom-right
+            h = smin(h, cap3(hp, vec3f(0.65, -1.75, 0.26), vec3f(1.35, -2.55, 0.20), 0.48), 0.22);
+            r = u2(r, h * 0.90, 12.0);
+            let s = aim(hp, vec3f(1.35, -2.55, 0.20), 0.05);
+            r = u2(r, cylx(s, 0.0, 0.48, 0.72, 0.10), 15.0);
+            r = u2(r, cylx(s, 0.42, 1.85, 0.86, 0.12), 13.0);
+        }
+        // 2. The cream pie itself (leaves the hand during throw follow-through swing > 0.25!)
+        if (flying || swing < 0.25) {
+            let a = select(-0.42, -0.55 + 2.2 * PRESS, flying);
+            let q = vec3f(p.x, rot(p.yz - vec2f(0.0, select(1.18, 0.9, flying)), a)); OBJ = q;
+            let h = vec3f(q.z, q.x, q.y); let rr = length(q.xy); let an = atan2(q.y, q.x);
+            r = u2(r, cylx(h, -0.45, -0.12, 1.45 + 0.35 * smoothstep(-0.45, -0.1, q.z), 0.05) * 0.8, 1.0);
+            r = u2(r, (length(vec2f(rr - 1.72, q.z + 0.06)) - 0.17 - 0.035 * sin(an * 26.0)) * 0.8, 23.0);
+            var c = ell(q - vec3f(0.0, 0.0, -0.05), vec3f(1.62, 1.62, 0.62));
+            let k = 6.2832 / 9.0; let s = (fract(an / k) - 0.5) * k; let d = vec3f(rr * cos(s) - 1.15, rr * sin(s), q.z - 0.33);
+            let sw = 0.045 * sin(atan2(d.y, d.x) * 5.0 + d.z * 16.0);
+            c = smin(c, ell(d, vec3f(0.36, 0.36, 0.40)) + sw, 0.12);
+            let t = q - vec3f(0.0, 0.0, 0.62);
+            c = smin(c, ell(t, vec3f(0.52, 0.52, 0.48)) + 0.05 * sin(atan2(t.y, t.x) * 6.0 + t.z * 14.0), 0.15);
+            r = u2(r, c * 0.8, 22.0);
+        }
     } else if (TOOL == 11) { // pocket black hole
         let q = p - vec3f(0.0, 0.0, 1.0); let f = vec3f(q.x, rot(q.yz, 1.1)); OBJ = f;
         r = u2(r, length(q) - 0.42 * (1.0 - PRESS) - 0.02, 24.0);

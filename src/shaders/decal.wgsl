@@ -134,20 +134,35 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
             o.col = vec4f(textureLoad(t_orig, vec2i(v.pos.xy), 0).rgb, a);
             o.surf = vec4f(0.0, 0.0, -1.0, a);
         }
-        case 11: { // void left by the black hole, with desktop pixels permanently swirled and stretched into it
-            let sw = ang + 4.8 * (1.0 - r) * (1.0 - r);
+        case 11: { // permanent gravitational-lensing vortex scar left when a black hole collapses
+            let warp_a = smoothstep(1.0, 0.20, r);
+            let sw = ang + 5.8 * pow(max(1.0 - r, 0.0), 1.85);
             let sdir = vec2f(cos(sw), sin(sw));
-            let streak = vnoise(sdir * 3.5 + vec2f(r * 4.0, seed * 40.0)) * 0.6 + vnoise(sdir * 9.0 + vec2f(r * 2.5, 19.0)) * 0.4;
-            let core = smoothstep(0.52, 0.44, r + (streak - 0.5) * 0.08);
-            let warp_a = smoothstep(1.0, 0.48, r);
-            // sample original desktop pixels from a swirled + pulled position so the screen stays permanently warped!
-            let pulled_r = mix(r, pow(max(r, 1e-4), 0.65), warp_a);
-            let src_uv = vec2f(cos(sw), sin(sw)) * pulled_r;
-            let src_px = clamp((v.pos.xy + rot((src_uv - v.uv) * v.size * G.u, v.b.x)) / G.res, vec2f(0.0), vec2f(1.0));
-            let warped = textureSampleLevel(t_orig, smp, src_px, 0.0).rgb;
-            let col = mix(warped * mix(1.0, 0.35, smoothstep(0.95, 0.48, r)), vec3f(0.0), core);
-            o.col = vec4f(col, max(core, warp_a * 0.94));
-            o.surf = vec4f(mix(-0.18 * warp_a, -0.85, core), 0.5, 0.55 * smoothstep(0.42, 0.54, r) * (1.0 - smoothstep(0.54, 0.72, r)), max(core, warp_a));
+            let streak = vnoise(sdir * 4.0 + vec2f(r * 5.0, seed * 40.0)) * 0.6 + vnoise(sdir * 10.0 + vec2f(r * 3.0, 19.0)) * 0.4;
+            // Tight collapsed singularity core so 76% of the area shows vividly warped desktop pixels!
+            let core = smoothstep(0.25, 0.19, r + (streak - 0.5) * 0.04);
+            // Gravitational lens pinch + spiral drag with chromatic R/G/B dispersion
+            let pulled_r = mix(r, pow(max(r, 1e-4), 0.52) * 1.15, warp_a);
+            let base_uv = sdir * pulled_r;
+            let disp_px = rot((base_uv - v.uv) * v.size * G.u, v.b.x);
+            let ca = rot(vec2f(-sin(ang), cos(ang)) * (0.045 * warp_a * v.size.x * G.u), v.b.x);
+            let uv_r = clamp((v.pos.xy + disp_px + ca) / G.res, vec2f(0.0), vec2f(1.0));
+            let uv_g = clamp((v.pos.xy + disp_px) / G.res, vec2f(0.0), vec2f(1.0));
+            let uv_b = clamp((v.pos.xy + disp_px - ca) / G.res, vec2f(0.0), vec2f(1.0));
+            let warped = vec3f(
+                textureSampleLevel(t_orig, smp, uv_r, 0.0).r,
+                textureSampleLevel(t_orig, smp, uv_g, 0.0).g,
+                textureSampleLevel(t_orig, smp, uv_b, 0.0).b,
+            );
+            // Glowing Einstein photon ring + subtle fiery accretion rim around the collapsed singularity
+            let photon = exp(-pow((r - 0.25) * 18.0, 2.0));
+            let halo = exp(-pow((r - 0.34) * 7.5, 2.0)) * (0.55 + 0.65 * streak);
+            var col = warped * mix(1.0, 0.72, smoothstep(0.55, 0.24, r));
+            col = mix(col, vec3f(0.01, 0.008, 0.02), core);
+            col += vec3f(1.35, 0.52, 0.14) * halo * 0.65 + vec3f(1.2, 0.95, 0.85) * photon * 0.95;
+            let alpha = max(core, smoothstep(1.0, 0.68, r) * 0.98);
+            o.col = vec4f(clamp(col, vec3f(0.0), vec3f(1.0)), alpha);
+            o.surf = vec4f(mix(-0.24 * warp_a, -0.92, core), 0.72, (photon * 1.1 + halo * 0.6), alpha);
         }
         case 12: { // magnetised picture tube
             let n = fbm(sp * 0.35);

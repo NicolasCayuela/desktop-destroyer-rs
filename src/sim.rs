@@ -113,7 +113,7 @@ pub const TOOL_RECT: [[f32; 4]; TOOLS] = [
     [-1.4, -6.6, 6.8, 1.4],   // 7 Termites
     [0.2, -10.0, 9.8, 0.0],   // 8 Washing
     [-3.2, -3.4, 4.0, 2.2],   // 9 Anvil
-    [-2.6, -4.4, 4.2, 3.2],   // 10 Cream pie
+    [-2.6, -5.6, 5.2, 3.2],   // 10 Cream pie + throwing hand
     [-1.6, -1.6, 1.6, 1.6],   // 11 Black hole
     [-1.9, -2.9, 3.0, 2.0],   // 12 Bomb duck
     [-1.4, -8.2, 8.0, 1.4],   // 13 Cat paw
@@ -1745,15 +1745,16 @@ impl Sim {
             self.hole = (self.hole - dt * 9.0).max(0.0);
             if self.hole == 0.0 {
                 let [x, y] = self.hole_at;
-                let r = self.hole_radius;
-                self.mark(11, x, y, [r * 1.7, r * 1.7], 0.0, [0.0; 4]);
+                let r = self.hole_radius.max(0.85);
+                // Leave a large, permanent gravitational-lensing vortex warping the desktop pixels!
+                self.mark(11, x, y, [r * 3.4, r * 3.4], 0.0, [0.0; 4]);
                 self.tint(x, y, r * 1.1, Some(0.0), 1.0);
-                self.cracks(x, y, 9, (r * 1.2, r * 2.0), 0.045);
-                self.shake = self.shake.max(0.3 * r);
-                let mut g = self.spawn(Kind::Glow, [x, y, 0.3], 0.25, r * 2.5);
-                g.color = [1.0, 0.75, 0.5, 1.0];
+                self.cracks(x, y, 12, (r * 1.3, r * 2.4), 0.045);
+                self.shake = self.shake.max(0.35 * r);
+                let mut g = self.spawn(Kind::Glow, [x, y, 0.3], 0.32, r * 3.2);
+                g.color = [1.0, 0.72, 0.42, 1.0];
                 self.push(g);
-                for _ in 0..(r * 14.0) as usize {
+                for _ in 0..(r * 18.0) as usize {
                     let s = self.rng.range(0.1, 0.3);
                     self.debris(Kind::Shard, x, y, s);
                 }
@@ -1985,9 +1986,10 @@ impl Sim {
         match self.tool {
             ANVIL | PIANO | METEORITE | PAW => self.gestures(dt, x, y, click),
             PIE if click && self.props.len() < 24 => {
+                self.firing = 1.0;
                 self.play(Sfx::Whoosh, 0.8, x);
-                let sx = x + 3.2 * u;
-                let sy = y + 3.4 * u;
+                let sx = x + 1.8 * u;
+                let sy = y + 2.2 * u;
                 self.props.push(Prop {
                     kind: PropKind::Lob { tool: PIE },
                     pos: [sx, sy],
@@ -3148,7 +3150,7 @@ impl Sim {
                 PropKind::Lob { tool } => {
                     let k = (p.age / 0.36).clamp(0.0, 1.0);
                     let arc = 3.2 * (k * PI).sin();
-                    make(tool, p.pos, [0.5, anim + p.roll[0], 0.0, arc])
+                    make(tool, p.pos, [0.5, anim + p.roll[0], if tool == PIE { 1.0 } else { 0.0 }, arc])
                 }
                 PropKind::Timed(tool) => make(tool, p.pos, [1.0, anim, 0.0, 0.0]),
                 PropKind::Zombie => {
@@ -3180,6 +3182,7 @@ impl Sim {
             let b = match self.tool {
                 BOWLING => [0.0, 0.4, 0.2, 0.5],
                 DUCK => [0.0, anim, 0.0, 0.6],
+                PIE => [self.firing, anim, 0.0, self.lift],
                 _ => [self.press, anim, self.firing, self.lift],
             };
             make(self.tool, at, b)

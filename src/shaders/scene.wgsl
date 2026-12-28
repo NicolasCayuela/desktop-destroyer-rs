@@ -86,15 +86,18 @@ fn studio(r: vec3f) -> f32 { // soft boxes for reflections
     var hole = 0.0; var ring = vec3f(0.0);
     if (G.warp.w > 0.5) {
         let d = at - G.warp.xy; let r = length(d) + 0.001; let R = max(G.warp.z, 1.0);
-        if (G.warp.w < 1.5) { // gravitational lens: light is bent and dragged around
+        if (G.warp.w < 1.5) { // gravitational lens: light is bent, sheared & chromatically split around the event horizon
             let k = R * R / (r * r);
-            let turn = 2.6 * exp(-r / (R * 1.6)) + 0.25 * k * sin(G.time * 2.0);
-            at = G.warp.xy + rot(d * (1.0 + 0.9 * k), turn);
-            hole = smoothstep(R * 1.02, R * 0.94, r);
-            let a = atan2(d.y, d.x) + G.time * 5.0 - r / R * 3.0;
-            let u1 = (r / R - 1.28) * 4.2; let u2 = (r / R - 1.04) * 22.0;
-            let disk = exp(-(u1 * u1)) * (0.45 + 0.8 * vnoise(vec2f(a * 3.0, r / R * 7.0)) + 0.4 * d.x / r);
-            ring = vec3f(1.9, 0.75, 0.22) * max(disk, 0.0) + vec3f(1.6, 1.3, 1.0) * exp(-(u2 * u2));
+            let turn = 3.2 * exp(-r / (R * 1.9)) + 0.32 * k * sin(G.time * 2.5);
+            at = G.warp.xy + rot(d * (1.0 + 1.15 * k), turn);
+            hole = smoothstep(R * 1.03, R * 0.93, r);
+            let a = atan2(d.y, d.x) + G.time * 5.8 - r / R * 3.4;
+            let u1 = (r / R - 1.32) * 3.8; let u2 = (r / R - 1.04) * 20.0;
+            let disk = exp(-(u1 * u1)) * (0.55 + 0.85 * vnoise(vec2f(a * 3.2, r / R * 7.5)) + 0.45 * d.x / r);
+            let outer = exp(-pow((r / R - 1.75) * 2.2, 2.0)) * (0.35 + 0.65 * vnoise(vec2f(a * 2.0, r / R * 4.0)));
+            ring = vec3f(2.1, 0.82, 0.24) * max(disk, 0.0)
+                 + vec3f(0.85, 0.28, 1.35) * max(outer, 0.0) * 0.55
+                 + vec3f(1.85, 1.55, 1.25) * exp(-(u2 * u2));
         } else if (G.warp.w < 2.5) { // magnet: the beam misses its target
             let f = exp(-r * r / (R * R));
             at += rot(d, sin(r / R * 7.0 - G.time * 4.0) * 0.35) * f * 0.55 - d * f * 0.35;
