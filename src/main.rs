@@ -27,9 +27,22 @@ use winit::{
     window::{Fullscreen, Icon, Window, WindowButtons, WindowId},
 };
 
-/// Scrollable title screen showing all 79 tools grouped under 4 sub-tab headers.
+/// Scrollable title screen / instant in-game picker showing all 80 tools grouped under 4 sub-tab headers.
 pub fn title_frame(size: (u32, u32), scroll: f32, active_tab: usize, hover: Option<(usize, [f32; 4])>, hover_tab: Option<usize>) -> Frame {
+    title_frame_at(size, [0.0, 0.0], None, scroll, active_tab, hover, hover_tab)
+}
+
+fn title_frame_at(
+    size: (u32, u32),
+    off: [f32; 2],
+    backdrop: Option<(u32, u32)>,
+    scroll: f32,
+    active_tab: usize,
+    hover: Option<(usize, [f32; 4])>,
+    hover_tab: Option<usize>,
+) -> Frame {
     let l = text::TitleLayout::new(size.0, size.1);
+    let [ox, oy] = off;
     let view_h = (l.h - l.header_h).max(1.0);
     let total_h = l.header_h + l.content_h;
     let scroll = scroll.clamp(0.0, l.max_scroll);
@@ -48,39 +61,49 @@ pub fn title_frame(size: (u32, u32), scroll: f32, active_tab: usize, hover: Opti
         flat(x, y, t, h, c),
         flat(x + w - t, y, t, h, c),
     ];
+    let shift_r = |[x, y, w, h]: [f32; 4]| [x + ox, y + oy, w, h];
+    let mut ui = Vec::new();
+    if let Some((sw, sh)) = backdrop {
+        ui.push(flat(0.0, 0.0, sw as f32, sh as f32, [0.04, 0.02, 0.08, 0.62]));
+    }
+    ui.push(Inst {
+        a: [ox, oy + l.header_h, l.w, view_h],
+        b: [0.0, (l.header_h + scroll) / total_h, 1.0, view_h / total_h],
+        c: [0.0; 4],
+    });
     let mut ui_top = Vec::new();
     // Hover highlight on the hovered tool (only below the sticky header)
     if let Some((_, r)) = hover {
-        ui_top.extend(outline(r, (l.cell * 0.08).ceil(), [1.0; 4]));
+        ui_top.extend(outline(shift_r(r), (l.cell * 0.08).ceil(), [1.0; 4]));
     }
     // Sticky top header drawn on top so scrolled icons tuck cleanly underneath
-    ui_top.push(Inst { a: [0.0, 0.0, l.w, l.header_h], b: [0.0, 0.0, 1.0, l.header_h / total_h], c: [0.0; 4] });
+    ui_top.push(Inst { a: [ox, oy, l.w, l.header_h], b: [0.0, 0.0, 1.0, l.header_h / total_h], c: [0.0; 4] });
     // Active & hovered tab outlines in the sticky header
     let tab_t = (2.5 * l.s).ceil();
-    ui_top.extend(outline(l.tab_rect(active_tab), tab_t, [1.0, 1.0, 0.28, 1.0]));
+    ui_top.extend(outline(shift_r(l.tab_rect(active_tab)), tab_t, [1.0, 1.0, 0.28, 1.0]));
     if let Some(ht) = hover_tab && ht != active_tab {
-        ui_top.extend(outline(l.tab_rect(ht), tab_t, [1.0, 1.0, 1.0, 0.75]));
+        ui_top.extend(outline(shift_r(l.tab_rect(ht)), tab_t, [1.0, 1.0, 1.0, 0.75]));
+    }
+    // Crisp outer frame when shown as a centered fullscreen overlay
+    if backdrop.is_some() {
+        ui_top.extend(outline([ox - 2.0, oy - 2.0, l.w + 4.0, l.h + 4.0], 2.0, [0.82, 0.52, 1.0, 0.9]));
     }
     // Subtle scrollbar on the right edge
     if l.max_scroll > 0.0 {
         let track_h = view_h - 12.0;
         let thumb_h = (track_h * (view_h / l.content_h)).max(36.0);
-        let thumb_y = l.header_h + 6.0 + (track_h - thumb_h) * (scroll / l.max_scroll);
-        ui_top.push(Inst { a: [l.w - 10.0, l.header_h + 6.0, 6.0, track_h], b: [0.0; 4], c: [1.0, 1.0, 1.0, 0.14] });
-        ui_top.push(Inst { a: [l.w - 10.0, thumb_y, 6.0, thumb_h], b: [0.0; 4], c: [1.0, 1.0, 0.35, 0.85] });
+        let thumb_y = oy + l.header_h + 6.0 + (track_h - thumb_h) * (scroll / l.max_scroll);
+        ui_top.push(Inst { a: [ox + l.w - 10.0, oy + l.header_h + 6.0, 6.0, track_h], b: [0.0; 4], c: [1.0, 1.0, 1.0, 0.14] });
+        ui_top.push(Inst { a: [ox + l.w - 10.0, thumb_y, 6.0, thumb_h], b: [0.0; 4], c: [1.0, 1.0, 0.35, 0.85] });
     }
     Frame {
         unit: 32.0,
-        ui_only: true,
-        ui: vec![Inst {
-            a: [0.0, l.header_h, l.w, view_h],
-            b: [0.0, (l.header_h + scroll) / total_h, 1.0, view_h / total_h],
-            c: [0.0; 4],
-        }],
+        ui_only: backdrop.is_none(),
+        ui,
         icon_area: [l.ox, 0.0, 20.0 * l.cell, l.content_h],
         icon_key: 300,
         icon_quad: Some(Inst {
-            a: [l.ox, l.header_h, 20.0 * l.cell, view_h],
+            a: [ox + l.ox, oy + l.header_h, 20.0 * l.cell, view_h],
             b: [0.0, scroll / l.content_h, 1.0, view_h / l.content_h],
             c: [1.0, 0.0, 0.0, 0.0],
         }),
@@ -98,6 +121,11 @@ struct App {
     fonts: text::Fonts,
     /// Cached CPU-rasterized title launcher texture `(w, h, image)` so returning via Esc is instant.
     title_panel: Option<(u32, u32, Image)>,
+    /// Cached in-game menu/dock textures per tab so switching tools/tabs never re-rasterizes fonts.
+    menu_panels: [Option<Image>; game::TABS],
+    menu_cell: f32,
+    /// Instant fullscreen 80-tool picker overlay opened by pressing Esc in-game (zero window resize!).
+    picker_open: bool,
     audio: Option<audio::Audio>,
     /// None while the title window is showing.
     game: Option<Game>,
@@ -179,38 +207,79 @@ impl App {
         gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
         let audio = audio::Audio::new().map_err(|e| eprintln!("sound disabled: {e}")).ok();
         let now = Instant::now();
-        Ok(Self { window, surface, config, gpu, fonts, title_panel, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
+        Ok(Self { window, surface, config, gpu, fonts, title_panel, menu_panels: [None, None, None, None], menu_cell: 0.0, picker_open: false, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
+    }
+
+    fn picker_size(&self) -> (u32, u32) {
+        if self.picker_open
+            && let Some((pw, ph, _)) = &self.title_panel
+        {
+            return (*pw, *ph);
+        }
+        (self.config.width, self.config.height)
+    }
+
+    fn picker_offset(&self) -> [f32; 2] {
+        if !self.picker_open {
+            return [0.0, 0.0];
+        }
+        let (pw, ph) = self.picker_size();
+        [
+            ((self.config.width as f32 - pw as f32) * 0.5).round().max(0.0),
+            ((self.config.height as f32 - ph as f32) * 0.5).round().max(0.0),
+        ]
+    }
+
+    fn picker_pointer(&self) -> [f32; 2] {
+        let [ox, oy] = self.picker_offset();
+        [self.pointer[0] - ox, self.pointer[1] - oy]
     }
 
     fn title_hover(&self) -> Option<(usize, [f32; 4])> {
-        text::TitleLayout::new(self.config.width, self.config.height).hit_tool(self.pointer, self.title_scroll)
+        let (w, h) = self.picker_size();
+        text::TitleLayout::new(w, h).hit_tool(self.picker_pointer(), self.title_scroll)
     }
 
     fn title_hover_tab(&self) -> Option<usize> {
-        text::TitleLayout::new(self.config.width, self.config.height).hit_tab(self.pointer)
+        let (w, h) = self.picker_size();
+        text::TitleLayout::new(w, h).hit_tab(self.picker_pointer())
     }
 
     fn sync_title_tab_from_scroll(&mut self) {
-        let l = text::TitleLayout::new(self.config.width, self.config.height);
+        let (w, h) = self.picker_size();
+        let l = text::TitleLayout::new(w, h);
         let idx = ((self.title_scroll + l.sec_h * 0.35) / l.sec_h).floor().clamp(0.0, (game::TABS - 1) as f32) as usize;
         self.title_tab = idx;
     }
 
     fn set_title_tab(&mut self, tab: usize) {
         self.title_tab = tab;
-        let l = text::TitleLayout::new(self.config.width, self.config.height);
+        let (w, h) = self.picker_size();
+        let l = text::TitleLayout::new(w, h);
         self.title_scroll = l.section_scroll(tab);
         self.stale = true;
+    }
+
+    fn apply_game_panel(&mut self, cell: f32, tab: usize) {
+        if (self.menu_cell - cell).abs() > 0.5 {
+            self.menu_cell = cell;
+            self.menu_panels = [None, None, None, None];
+        }
+        if self.menu_panels[tab].is_none() {
+            self.menu_panels[tab] = Some(self.fonts.menu(cell, tab));
+        }
+        if let Some(img) = &self.menu_panels[tab] {
+            self.gpu.set_panel(img);
+        }
+        self.panel_tab = tab;
     }
 
     fn sync_game_panel(&mut self) {
         if let Some(g) = &self.game
             && g.tab != self.panel_tab
         {
-            self.panel_tab = g.tab;
-            if let Ok(fonts) = text::Fonts::load() {
-                self.gpu.set_panel(&fonts.menu(g.cell, g.tab));
-            }
+            let (cell, tab) = (g.cell, g.tab);
+            self.apply_game_panel(cell, tab);
             self.stale = true;
         }
     }
@@ -223,8 +292,7 @@ impl App {
         let (p, s) = (m.position(), m.size());
         let shot = capture::monitor(p.x, p.y, s.width, s.height)?;
         let tab = game::tab_of(tool);
-        self.panel_tab = tab;
-        self.gpu.set_panel(&text::Fonts::load()?.menu(Game::cell_size(shot.w, shot.h), tab));
+        self.apply_game_panel(Game::cell_size(shot.w, shot.h), tab);
         self.gpu.set_desktop(&shot);
         let mut game = Game::new(&shot, self.start.elapsed().as_micros() as u32);
         game.input.mouse = [s.width as f32 / 2.0, s.height as f32 / 2.0];
@@ -233,6 +301,7 @@ impl App {
         self.window.set_visible(true);
         self.window.focus_window();
         self.game = Some(game);
+        self.picker_open = false;
         self.show_cursor();
         self.stale = true;
         self.last = Instant::now();
@@ -253,37 +322,38 @@ impl App {
         }
     }
 
-    fn return_to_title(&mut self) -> Result<(), String> {
-        if let Some(g) = self.game.take() {
+    /// Instantly open the 80-tool scrollable picker overlay in-place (zero window resize / DWM flicker / desktop loss!).
+    fn open_picker(&mut self) {
+        if let Some(g) = &mut self.game {
+            g.input.left = false;
+            g.menu_open = false;
+            g.sim.cancel_hold();
             self.title_tab = g.tab;
+            self.pointer = g.input.mouse;
         }
         if let Some(a) = &self.audio {
             a.update(&[], &Default::default());
         }
-        self.window.set_fullscreen(None);
-        self.center_on_resize = true;
-        let _ = self.window.request_inner_size(LogicalSize::new(920.0, 700.0));
-        if let Some(m) = self.window.current_monitor().or_else(|| self.window.primary_monitor()) {
-            let (s, p, o) = (m.size(), m.position(), self.window.outer_size());
-            self.window.set_outer_position(winit::dpi::PhysicalPosition::new(
-                p.x + (s.width.saturating_sub(o.width) / 2) as i32,
-                p.y + (s.height.saturating_sub(o.height) / 2) as i32,
-            ));
-        }
-        let size = self.window.inner_size();
-        self.config.width = size.width.max(1);
-        self.config.height = size.height.max(1);
-        self.surface.configure(&self.gpu.device, &self.config);
-        let l = text::TitleLayout::new(self.config.width, self.config.height);
+        self.picker_open = true;
+        let (pw, ph) = self.picker_size();
+        let l = text::TitleLayout::new(pw, ph);
         self.title_scroll = l.section_scroll(self.title_tab);
-        if let Some((pw, ph, img)) = &self.title_panel {
-            if *pw == self.config.width && *ph == self.config.height {
-                self.gpu.set_panel(img);
-            }
+        if let Some((_, _, img)) = &self.title_panel {
+            self.gpu.set_panel(img);
         }
         self.show_cursor();
         self.stale = true;
-        Ok(())
+    }
+
+    fn pick_from_overlay(&mut self, tool: usize) {
+        self.picker_open = false;
+        if let Some(g) = &mut self.game {
+            g.select(tool);
+            let (cell, tab) = (g.cell, g.tab);
+            self.apply_game_panel(cell, tab);
+            self.stale = true;
+        }
+        self.show_cursor();
     }
 
     fn set_menu(&mut self, open: bool) {
@@ -297,9 +367,9 @@ impl App {
         }
         self.show_cursor();
     }
-    /// The system cursor points at the menu and at the toolbar; elsewhere the tool replaces it.
+    /// The system cursor points at the menu, picker overlay, and toolbar; elsewhere the tool replaces it.
     fn show_cursor(&mut self) {
-        let on = self.game.as_ref().is_none_or(|g| g.menu_open || g.over_dock());
+        let on = self.picker_open || self.game.as_ref().is_none_or(|g| g.menu_open || g.over_dock());
         if on != self.cursor {
             self.cursor = on;
             self.window.set_cursor_visible(on);
@@ -316,7 +386,7 @@ impl App {
 
     /// An untouched game asks for no frame at all.
     fn wants_frame(&self) -> bool {
-        self.stale || self.gpu.incomplete || self.game.as_ref().is_some_and(Game::dirty)
+        self.stale || self.gpu.incomplete || (!self.picker_open && self.game.as_ref().is_some_and(Game::dirty))
     }
 
     fn redraw(&mut self) -> Result<(), String> {
@@ -330,25 +400,28 @@ impl App {
         let dt = gap.min(0.1);
         self.last = now;
         let size = (self.config.width, self.config.height);
-        let frame = match &mut self.game {
-            Some(g) => {
-                // small steps keep fast strokes smooth on slow machines
-                let n = (dt / 0.02).ceil().max(1.0);
-                let mut loops = [(0.0, 0.0); synth::Loop::COUNT];
-                for _ in 0..n as usize {
-                    g.step(dt / n);
-                    loops = g.sim.loops;
-                }
-                if !self.focused {
-                    loops = Default::default();
-                }
-                if let Some(a) = &self.audio {
-                    a.update(&g.sim.sfx, &loops);
-                }
-                g.sim.sfx.clear();
-                g.frame(dt)
+        let frame = if self.picker_open {
+            let psize = self.picker_size();
+            let off = self.picker_offset();
+            title_frame_at(psize, off, Some(size), self.title_scroll, self.title_tab, self.title_hover(), self.title_hover_tab())
+        } else if let Some(g) = &mut self.game {
+            // small steps keep fast strokes smooth on slow machines
+            let n = (dt / 0.02).ceil().max(1.0);
+            let mut loops = [(0.0, 0.0); synth::Loop::COUNT];
+            for _ in 0..n as usize {
+                g.step(dt / n);
+                loops = g.sim.loops;
             }
-            None => title_frame(size, self.title_scroll, self.title_tab, self.title_hover(), self.title_hover_tab()),
+            if !self.focused {
+                loops = Default::default();
+            }
+            if let Some(a) = &self.audio {
+                a.update(&g.sim.sfx, &loops);
+            }
+            g.sim.sfx.clear();
+            g.frame(dt)
+        } else {
+            title_frame(size, self.title_scroll, self.title_tab, self.title_hover(), self.title_hover_tab())
         };
         self.show_cursor();
         let out = match self.surface.get_current_texture() {
@@ -405,13 +478,13 @@ impl App {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !event.repeat => {
                 let PhysicalKey::Code(code) = event.physical_key else { return Ok(true) };
                 if code == KeyCode::Escape {
-                    if self.game.is_some() {
-                        self.return_to_title()?;
+                    if self.game.is_some() && !self.picker_open {
+                        self.open_picker();
                         return Ok(true);
                     }
                     return Ok(false);
                 }
-                if code == KeyCode::KeyP {
+                if code == KeyCode::KeyP && !self.picker_open {
                     if let Some(g) = &mut self.game {
                         g.sim.pack_a_punch(g.input.mouse);
                         self.stale = true;
@@ -419,17 +492,20 @@ impl App {
                     }
                 }
                 if let Some(tab) = tab_key(code) {
-                    if let Some(g) = &mut self.game {
-                        g.tab = tab;
-                        g.dock_peek = g.dock_peek.max(2.2);
+                    if self.game.is_some() && !self.picker_open {
+                        if let Some(g) = &mut self.game {
+                            g.tab = tab;
+                            g.dock_peek = g.dock_peek.max(2.2);
+                        }
                         self.sync_game_panel();
                     } else {
                         self.set_title_tab(tab);
                     }
                     return Ok(true);
                 }
-                if self.game.is_none() {
-                    let l = text::TitleLayout::new(self.config.width, self.config.height);
+                if self.game.is_none() || self.picker_open {
+                    let (pw, ph) = self.picker_size();
+                    let l = text::TitleLayout::new(pw, ph);
                     match code {
                         KeyCode::ArrowDown | KeyCode::PageDown => {
                             let step = if code == KeyCode::PageDown { 320.0 } else { 90.0 };
@@ -444,13 +520,15 @@ impl App {
                             self.stale = true;
                         }
                         KeyCode::Enter | KeyCode::Space => {
-                            self.begin(game::TAB_TOOLS[self.title_tab][0])?;
+                            let tool = game::TAB_TOOLS[self.title_tab][0];
+                            if self.picker_open { self.pick_from_overlay(tool); } else { self.begin(tool)?; }
                         }
                         _ if tool_key(code).is_some() => {
                             let t = tool_key(code).unwrap();
                             let shift = if self.mods.shift_key() { 10 } else { 0 };
                             let list = game::TAB_TOOLS[self.title_tab];
-                            self.begin(list[(t + shift).min(list.len() - 1)])?;
+                            let tool = list[(t + shift).min(list.len() - 1)];
+                            if self.picker_open { self.pick_from_overlay(tool); } else { self.begin(tool)?; }
                         }
                         _ => {}
                     }
@@ -481,13 +559,16 @@ impl App {
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 / 32.0,
                 };
                 if up != 0.0 {
-                    if let Some(g) = &self.game {
-                        let next = game::next_tool(g.sim.tool, up < 0.0);
-                        if !g.menu_open {
-                            self.choose(next);
+                    if self.game.is_some() && !self.picker_open {
+                        if let Some(g) = &self.game {
+                            let next = game::next_tool(g.sim.tool, up < 0.0);
+                            if !g.menu_open {
+                                self.choose(next);
+                            }
                         }
                     } else {
-                        let l = text::TitleLayout::new(self.config.width, self.config.height);
+                        let (pw, ph) = self.picker_size();
+                        let l = text::TitleLayout::new(pw, ph);
                         self.title_scroll = (self.title_scroll - up * 75.0).clamp(0.0, l.max_scroll);
                         self.sync_title_tab_from_scroll();
                         self.stale = true;
@@ -495,25 +576,39 @@ impl App {
                 }
             }
             WindowEvent::CursorMoved { position, .. } => {
-                if let Some(g) = &mut self.game {
-                    g.input.mouse = [position.x as f32, position.y as f32];
+                if self.game.is_some() && !self.picker_open {
+                    if let Some(g) = &mut self.game {
+                        g.input.mouse = [position.x as f32, position.y as f32];
+                    }
                 } else {
                     let before = (self.title_hover(), self.title_hover_tab());
                     self.pointer = [position.x as f32, position.y as f32];
+                    if let Some(g) = &mut self.game {
+                        g.input.mouse = self.pointer;
+                    }
                     self.stale |= before != (self.title_hover(), self.title_hover_tab());
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 let down = state == ElementState::Pressed;
-                match (&mut self.game, button) {
-                    (None, MouseButton::Left | MouseButton::Right) if down => {
-                        let l = text::TitleLayout::new(self.config.width, self.config.height);
-                        if let Some(tab) = l.hit_tab(self.pointer) {
+                if self.game.is_none() || self.picker_open {
+                    if down && matches!(button, MouseButton::Left | MouseButton::Right) {
+                        let (pw, ph) = self.picker_size();
+                        let l = text::TitleLayout::new(pw, ph);
+                        if let Some(tab) = l.hit_tab(self.picker_pointer()) {
                             self.set_title_tab(tab);
                         } else if let Some((tool, _)) = self.title_hover() {
-                            self.begin(tool)?;
+                            if self.picker_open { self.pick_from_overlay(tool); } else { self.begin(tool)?; }
+                        } else if self.picker_open && matches!(button, MouseButton::Right) {
+                            if let Some(g) = &self.game {
+                                let t = g.sim.tool;
+                                self.pick_from_overlay(t);
+                            }
                         }
                     }
+                    return Ok(true);
+                }
+                match (&mut self.game, button) {
                     (Some(g), MouseButton::Left) => {
                         if down && let Some(tab) = g.hovered_tab() {
                             g.tab = tab;
