@@ -162,8 +162,9 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 textureSampleLevel(t_orig, smp, uv_b, 0.0).b,
             );
             // Glowing Einstein photon ring + subtle fiery accretion rim around the collapsed singularity
-            let photon = exp(-pow((r - 0.25) * 18.0, 2.0));
-            let halo = exp(-pow((r - 0.34) * 7.5, 2.0)) * (0.55 + 0.65 * streak);
+            let dp = (r - 0.25) * 18.0; let dh = (r - 0.34) * 7.5;
+            let photon = exp(-(dp * dp));
+            let halo = exp(-(dh * dh)) * (0.55 + 0.65 * streak);
             var col = warped * mix(1.0, 0.72, smoothstep(0.55, 0.24, r));
             col = mix(col, vec3f(0.01, 0.008, 0.02), core);
             col += vec3f(1.35, 0.52, 0.14) * halo * 0.65 + vec3f(1.2, 0.95, 0.85) * photon * 0.95;

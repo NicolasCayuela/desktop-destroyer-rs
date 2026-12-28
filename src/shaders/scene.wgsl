@@ -101,9 +101,9 @@ fn hdr(c: vec3f) -> vec3f { // identity for <= 1.0 (keeps untouched desktop pixe
             hole = smoothstep(R * 1.03, R * 0.93, r);
             let a = atan2(d.y, d.x) + G.time * 5.8 - r / R * 3.4;
             let adir = vec2f(cos(a), sin(a));
-            let u1 = (r / R - 1.32) * 3.8; let u2 = (r / R - 1.04) * 20.0;
+            let u1 = (r / R - 1.32) * 3.8; let u2 = (r / R - 1.04) * 20.0; let u3 = (r / R - 1.75) * 2.2;
             let disk = exp(-(u1 * u1)) * (0.55 + 0.85 * vnoise(adir * 3.2 + vec2f(r / R * 5.5, 1.3)) + 0.45 * d.x / r);
-            let outer = exp(-pow((r / R - 1.75) * 2.2, 2.0)) * (0.35 + 0.65 * vnoise(adir * 2.0 + vec2f(r / R * 3.2, 7.1)));
+            let outer = exp(-(u3 * u3)) * (0.35 + 0.65 * vnoise(adir * 2.0 + vec2f(r / R * 3.2, 7.1)));
             ring = vec3f(1.85, 0.72, 0.22) * max(disk, 0.0)
                  + vec3f(0.85, 0.28, 1.35) * max(outer, 0.0) * 0.55
                  + vec3f(1.65, 1.40, 1.15) * exp(-(u2 * u2));
