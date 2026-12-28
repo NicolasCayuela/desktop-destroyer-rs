@@ -77,6 +77,9 @@ pub enum Sfx {
     LeafRustle,
     SnailRetract,
     Spare,
+    PackAPunch,
+    RayGunPap,
+    ThunderPap,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -108,7 +111,7 @@ impl Loop {
 }
 
 impl Sfx {
-    pub const COUNT: usize = 82;
+    pub const COUNT: usize = 85;
     pub fn index(self) -> usize {
         match self {
             Sfx::Smash(k) => k as usize,
@@ -178,6 +181,9 @@ impl Sfx {
             Sfx::LeafRustle => 79,
             Sfx::SnailRetract => 80,
             Sfx::Spare => 81,
+            Sfx::PackAPunch => 82,
+            Sfx::RayGunPap => 83,
+            Sfx::ThunderPap => 84,
         }
     }
 }
@@ -819,12 +825,12 @@ impl Bank {
         ping(&mut v, 0.48, 2300.0, 0.30, 0.022);
         room(&mut v, 0.55, 1.5);
         sfx.push(finish(v, 0.98));
-        // 59 ThunderBoom: massive compressed-air cannon shockwave
-        let mut v = vec![0.0; len(1.3)];
-        voice(&mut v, |t| 34.0 + 180.0 * (-t / 0.08).exp(), |t| 1.5 * env(t, 0.002, 0.28), &[1.0, 0.6]);
-        burst(&mut v, r, 0.0, (3200.0, 260.0), 0.9, 1.8, 0.003, 0.26, false);
-        burst(&mut v, r, 0.04, (2200.0, 600.0), 1.6, 1.1, 0.02, 0.32, true);
-        room(&mut v, 0.6, 1.8);
+        // 59 ThunderBoom: massive BO1 Thundergun pneumatic compressed-air cannon blast ("THWOOOM-PSSSSHHH!")
+        let mut v = vec![0.0; len(1.45)];
+        voice(&mut v, |t| 28.0 + 220.0 * (-t / 0.06).exp(), |t| 1.65 * env(t, 0.001, 0.34), &[1.0, 0.7, 0.35]);
+        burst(&mut v, r, 0.0, (4600.0, 180.0), 0.75, 2.0, 0.002, 0.30, false);
+        burst(&mut v, r, 0.05, (6800.0, 1400.0), 1.4, 1.25, 0.015, 0.45, true);
+        room(&mut v, 0.75, 1.9);
         sfx.push(finish(v, 0.98));
         // 60 CymbalClap: bright Monkey Bomb brass cymbal crash
         let mut v = vec![0.0; len(0.45)];
@@ -983,6 +989,35 @@ impl Bank {
         }
         room(&mut v, 0.45, 1.0);
         sfx.push(finish(v, 0.90));
+        // 82 PackAPunch: mechanical gear-clunk + electric PaP whir + upbeat saloon/chime upgrade ding!
+        let mut v = vec![0.0; len(1.35)];
+        burst(&mut v, r, 0.0, (1400.0, 320.0), 1.8, 0.9, 0.002, 0.08, false);
+        voice(&mut v, |t| 140.0 + 520.0 * (t / 0.55).min(1.0), |t| if t < 0.58 { env(t, 0.04, 0.22) * 0.55 } else { 0.0 }, &[1.0, 0.5, 0.35]);
+        for (at, hz, dur) in [
+            (0.45, 587.33, 0.16), (0.56, 739.99, 0.16), (0.67, 880.0, 0.18),
+            (0.78, 1174.66, 0.48), (0.78, 880.0, 0.45), (0.78, 1479.98, 0.42),
+        ] {
+            ping(&mut v, at, hz, 0.65, dur);
+        }
+        room(&mut v, 0.55, 1.2);
+        sfx.push(finish(v, 0.94));
+        // 83 RayGunPap: Pack-a-Punched Porter's X2 metallic dual-tone harmonic laser pew!
+        let mut v = vec![0.0; len(0.42)];
+        voice(&mut v, |t| 1950.0 * (-t / 0.07).exp() + 260.0 + 180.0 * (TAU * 38.0 * t).sin(), |t| env(t, 0.001, 0.14), &[1.0, 0.65, 0.4, 0.25]);
+        ping(&mut v, 0.0, 1480.0, 0.55, 0.12);
+        ping(&mut v, 0.015, 2220.0, 0.45, 0.14);
+        burst(&mut v, r, 0.0, (7200.0, 1800.0), 1.6, 0.75, 0.001, 0.09, true);
+        room(&mut v, 0.4, 1.1);
+        sfx.push(finish(v, 0.95));
+        // 84 ThunderPap: Pack-a-Punched Zeus Cannon harmonic thunder-boom + electric crackle!
+        let mut v = vec![0.0; len(1.55)];
+        voice(&mut v, |t| 24.0 + 260.0 * (-t / 0.055).exp(), |t| 1.8 * env(t, 0.001, 0.38), &[1.0, 0.75, 0.45]);
+        ping(&mut v, 0.0, 620.0, 0.55, 0.22);
+        ping(&mut v, 0.02, 1240.0, 0.48, 0.26);
+        burst(&mut v, r, 0.0, (6400.0, 160.0), 0.7, 2.2, 0.001, 0.36, false);
+        burst(&mut v, r, 0.04, (8400.0, 1800.0), 1.5, 1.3, 0.01, 0.52, true);
+        room(&mut v, 0.8, 2.0);
+        sfx.push(finish(v, 0.99));
 
         let mut loops = vec![engine(r, 1.6, 31.0, 0.10, 0.0), engine(r, 1.2, 118.0, 0.03, 1.0)];
         // machine gun, 14 rounds per second like the simulation
@@ -1103,7 +1138,10 @@ impl Bank {
             (Sfx::Spare.index(), "bowling-spare.wav"),
             (Sfx::CymbalClap.index(), "monkey-bomb.wav"),
             (Sfx::RayGun.index(), "ray-gun.wav"),
+            (Sfx::RayGunPap.index(), "ray-gun-pap.wav"),
             (Sfx::ThunderBoom.index(), "thundergun.wav"),
+            (Sfx::ThunderPap.index(), "thundergun-pap.wav"),
+            (Sfx::PackAPunch.index(), "pack-a-punch.wav"),
             (Sfx::ZombieGroan.index(), "zombie-groan.wav"),
             (Sfx::Portal.index(), "portal-gun.wav"),
             (Sfx::GravityPunt.index(), "gravity-gun.wav"),

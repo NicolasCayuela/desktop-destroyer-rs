@@ -411,6 +411,13 @@ impl App {
                     }
                     return Ok(false);
                 }
+                if code == KeyCode::KeyP {
+                    if let Some(g) = &mut self.game {
+                        g.sim.pack_a_punch(g.input.mouse);
+                        self.stale = true;
+                        return Ok(true);
+                    }
+                }
                 if let Some(tab) = tab_key(code) {
                     if let Some(g) = &mut self.game {
                         g.tab = tab;

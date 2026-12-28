@@ -341,6 +341,8 @@ pub struct Sim {
     /// Current 10-pin bowling rack center (moves to a fresh random spot after each frame) & throw count.
     pin_rack: [f32; 2],
     bowling_throw: u8,
+    /// Pack-a-Punch upgraded state (toggled with `P` for Porter's X2 Ray Gun / Zeus Cannon!).
+    pub pap: bool,
     /// Outputs, drained by the host every frame.
     pub decals: Vec<Inst>,
     pub sfx: Vec<(Sfx, f32, f32)>,
@@ -407,6 +409,7 @@ impl Sim {
             dandelions: Vec::new(),
             pin_rack: [w as f32 * 0.5, h as f32 * 0.24],
             bowling_throw: 0,
+            pap: false,
             decals: Vec::new(),
             sfx: Vec::new(),
             loops: [(0.0, 0.0); Loop::COUNT],
@@ -423,6 +426,7 @@ impl Sim {
         self.hidden = false;
         self.hand = [0.0; 2];
         self.hole_open = false;
+        self.pap = false;
         // Suppress a button still held from the menu without synthesizing a fake release event
         self.ignore_held = true;
         self.was_left = false;
@@ -431,6 +435,17 @@ impl Sim {
         } else if !self.props.iter().any(|p| matches!(p.kind, PropKind::Pin { .. })) {
             self.rack_pins();
         }
+    }
+
+    /// Toggle Pack-a-Punch upgrade (`P` key): turns Ray Gun into Porter's X2 Ray Gun (red plasma) and Thundergun into Zeus Cannon!
+    pub fn pack_a_punch(&mut self, at: [f32; 2]) {
+        self.pap = !self.pap;
+        self.play(Sfx::PackAPunch, 1.0, at[0]);
+        let col = if self.pap { [1.0, 0.16, 0.65, 1.0] } else { [0.4, 0.85, 1.0, 1.0] };
+        self.sparks(at[0], at[1], 24, 18.0, col);
+        let mut g = self.spawn(Kind::Glow, [at[0], at[1], 0.9], 0.35, 3.2);
+        g.color = col;
+        self.push(g);
     }
 
     pub fn cancel_hold(&mut self) {
@@ -2876,32 +2891,67 @@ impl Sim {
             }
             RAY_GUN if input.left => {
                 if click || self.cooldown <= 0.0 {
-                    self.cooldown = 0.16;
+                    let pap = self.pap;
+                    self.cooldown = if pap { 0.095 } else { 0.16 };
                     self.firing = 1.0;
-                    self.play(Sfx::RayGun, 0.95, x);
-                    self.kill_termites(x, y, 2.2);
+                    self.play(if pap { Sfx::RayGunPap } else { Sfx::RayGun }, 0.98, x);
+                    self.kill_termites(x, y, if pap { 3.2 } else { 2.2 });
                     let a = self.rng.f() * TAU;
-                    self.mark(19, x, y, [1.5, 1.5], a, [0.15, 1.0, 0.25, 2.0]);
-                    // Fire green plasma beam directly from the Ray Gun muzzle tip (x + 1.0*u, y + 0.9*u) into the impact point (x, y)
+                    let col = if pap { [1.0, 0.12, 0.28] } else { [0.15, 1.0, 0.25] };
+                    let sz = if pap { 2.1 } else { 1.5 };
+                    self.mark(19, x, y, [sz, sz], a, [col[0], col[1], col[2], 2.0]);
+                    if pap {
+                        self.shake = self.shake.max(0.28);
+                    }
+                    // Fire plasma beam directly from the Ray Gun muzzle tip into the impact point (x, y)
                     let (mx, my) = (x + 1.0 * u, y + 0.9 * u);
-                    let mut b = self.spawn(Kind::Beam, [(x + mx) * 0.5, (y + my) * 0.5, 0.6], 0.12, 0.34);
+                    let mut b = self.spawn(Kind::Beam, [(x + mx) * 0.5, (y + my) * 0.5, 0.6], 0.13, if pap { 0.48 } else { 0.34 });
                     b.rot = (y - my).atan2(x - mx);
-                    b.color = [0.18, 1.0, 0.28, 4.4];
+                    b.color = [col[0], col[1], col[2], if pap { 5.4 } else { 4.4 }];
                     self.push(b);
-                    let mut muzzle = self.spawn(Kind::Glow, [mx, my, 0.7], 0.10, 1.35);
-                    muzzle.color = [0.22, 1.0, 0.35, 1.0];
+                    let mut muzzle = self.spawn(Kind::Glow, [mx, my, 0.7], 0.11, if pap { 1.85 } else { 1.35 });
+                    muzzle.color = [col[0], col[1], col[2], 1.0];
                     self.push(muzzle);
-                    self.sparks(x, y, 12, 16.0, [0.2, 1.0, 0.3, 1.0]);
+                    self.sparks(x, y, if pap { 20 } else { 12 }, if pap { 20.0 } else { 16.0 }, [col[0], col[1], col[2], 1.0]);
                 }
             }
             THUNDERGUN if click => {
+                let pap = self.pap;
                 self.firing = 1.0;
-                self.play(Sfx::ThunderBoom, 1.0, x);
-                self.shake = 0.85;
-                self.kill_termites(x, y, 5.0);
-                self.mark(16, x, y, [2.4, 2.4], 0.0, [0.0; 4]);
-                self.cracks(x, y, 12, (2.2, 4.8), 0.055);
-                for _ in 0..32 { let s = self.rng.range(0.14, 0.36); self.debris(Kind::Shard, x, y, s); }
+                self.play(if pap { Sfx::ThunderPap } else { Sfx::ThunderBoom }, 1.0, x);
+                self.shake = if pap { 1.0 } else { 0.85 };
+                self.kill_termites(x, y, if pap { 8.5 } else { 5.0 });
+                let sz = if pap { 3.6 } else { 2.4 };
+                self.mark(16, x, y, [sz, sz], 0.0, [0.0; 4]);
+                self.cracks(x, y, if pap { 18 } else { 12 }, (2.2, if pap { 6.5 } else { 4.8 }), 0.055);
+                for _ in 0..if pap { 48 } else { 32 } { let s = self.rng.range(0.14, 0.36); self.debris(Kind::Shard, x, y, s); }
+                if pap {
+                    // Zeus Cannon electric shockwave blast: launches props & obliterates zombies in wide cone!
+                    let mut zi = 0;
+                    while zi < self.props.len() {
+                        let d = (self.props[zi].pos[0] - x).hypot(self.props[zi].pos[1] - y);
+                        if matches!(self.props[zi].kind, PropKind::Zombie) && d < 9.0 * u {
+                            let zp = self.props[zi].pos;
+                            self.props.swap_remove(zi);
+                            let a = self.rng.f() * TAU;
+                            self.mark(8, zp[0], zp[1], [1.7, 1.7], a, [0.0; 4]);
+                            continue;
+                        } else if d < 9.0 * u && d > 1.0 {
+                            let k = 42.0 / d;
+                            self.props[zi].vel[0] += (self.props[zi].pos[0] - x) * k;
+                            self.props[zi].vel[1] += (self.props[zi].pos[1] - y) * k - 10.0;
+                        }
+                        zi += 1;
+                    }
+                    for _ in 0..6 {
+                        let a = self.rng.f() * TAU;
+                        let mut b = self.spawn(Kind::Beam, [x + a.cos() * 2.0 * u, y + a.sin() * 2.0 * u, 0.7], 0.16, 0.28);
+                        b.rot = a;
+                        b.color = [0.35, 0.92, 1.0, 5.5];
+                        self.push(b);
+                    }
+                    self.sparks(x, y, 28, 24.0, [0.4, 0.92, 1.0, 1.0]);
+                }
             }
             PORTAL_GUN if click => {
                 self.firing = 1.0;
@@ -3227,9 +3277,11 @@ impl Sim {
         if self.firing > 0.1 {
             let k = self.firing;
             let col = match self.tool {
+                RAY_GUN if self.pap => Some([3.0 * k, 0.3 * k, 0.7 * k, 0.0]),
                 RAY_GUN | BFG_9000 => Some([0.3 * k, 2.8 * k, 0.6 * k, 0.0]),
                 LIGHTSABER | ENERGY_SWORD | FREEZE_RAY | ARM_CANNON | TOOL_GUN => Some([0.3 * k, 1.9 * k, 3.0 * k, 0.0]),
                 BLADES_CHAOS | GRAVITY_GUN => Some([2.8 * k, 1.2 * k, 0.2 * k, 0.0]),
+                THUNDERGUN if self.pap => Some([0.6 * k, 2.4 * k, 3.2 * k, 0.0]),
                 SHOTGUN | THUNDERGUN => Some([3.0 * k, 1.8 * k, 0.6 * k, 0.0]),
                 NEEDLER => Some([2.6 * k, 0.4 * k, 2.0 * k, 0.0]),
                 LIGHTNING_WAND => Some([2.6 * k, 2.4 * k, 0.6 * k, 0.0]),
@@ -3239,6 +3291,10 @@ impl Sim {
             if let Some(c) = col {
                 out.push(Light { p: [mouse[0], mouse[1], 1.1, 10.0], c });
             }
+        }
+        if self.pap {
+            let pulse = 0.65 + 0.35 * (self.time * 7.0).sin();
+            out.push(Light { p: [mouse[0], mouse[1], 1.2, 8.0], c: [1.5 * pulse, 0.22 * pulse, 1.1 * pulse, 0.0] });
         }
         // Persistent blue & orange glow from placed portals
         for (idx, portal) in self.portals.iter().enumerate() {
