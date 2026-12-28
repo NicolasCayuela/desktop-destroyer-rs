@@ -4,7 +4,7 @@
 
 Rust + `wgpu` tribute to *Desktop Games / Stress Reducers* (2000) with **80 3D tools** and synthesized audio.
 
-![A wrecked desktop](docs/mayhem.jpg)
+![A wrecked Windows 11 desktop](docs/showcase.jpg)
 
 ## 80 Tools
 

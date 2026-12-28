@@ -290,63 +290,50 @@ pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
     if !only.is_empty() && !only.contains(&"mayhem") {
         return Ok(());
     }
-    // Full multi-tool mayhem showcase across the whole desktop!
+    // Classic tools mayhem showcase across a real Windows 11 desktop!
     s.gpu.set_desktop(&img);
     s.game = Game::new(&img, 77);
     s.game.dock_on = false;
     s.game.dock_peek = 0.0;
-    // 1. Glossy paint splats on top-left Explorer window
+    // 1. Glossy 3D paint splats (Color-thrower) on top-left
     s.game.select(COLOR);
-    s.run(DT, false, |_| [0.14, 0.16]);
-    s.run(1.8, true, |t| [0.14 + 0.30 * t, 0.16 + 0.07 * (t * 9.0).sin()]);
-    // 2. Freeze ray frost patch on top-right sky
-    s.game.select(FREEZE_RAY);
-    s.run(DT, false, |_| [0.76, 0.14]);
-    s.run(1.0, true, |t| [0.76 + 0.14 * t, 0.14 + 0.08 * (t * 6.0).sin()]);
-    // 3. Chainsaw slicing through the Explorer window
+    s.run(DT, false, |_| [0.12, 0.16]);
+    s.run(2.2, true, |t| [0.12 + 0.30 * t, 0.18 + 0.08 * (t * 10.0).sin()]);
+    // 2. Chainsaw jagged cuts slicing across the Start Menu
     s.game.select(CHAINSAW);
-    s.run(DT, false, |_| [0.15, 0.42]);
-    s.run(1.1, true, |t| [0.15 + 0.28 * t, 0.44 + 0.06 * (t * 8.0).sin()]);
-    // 4. Hammer shattered glass craters
+    s.run(DT, false, |_| [0.28, 0.44]);
+    s.run(1.2, true, |t| [0.28 + 0.28 * t, 0.44 + 0.08 * (t * 7.0).sin()]);
+    // 3. Hammer deep shattered-glass craters
     s.game.select(HAMMER);
-    for p in [[0.24, 0.28], [0.46, 0.22], [0.64, 0.20], [0.58, 0.56], [0.80, 0.50]] {
+    for p in [[0.20, 0.38], [0.46, 0.34], [0.66, 0.24], [0.76, 0.46], [0.88, 0.68]] {
         s.click(p);
     }
-    // 5. Machine gun bullet holes across the PowerShell Terminal
+    // 4. Classic Rubber Stamps
+    s.game.select(STAMP);
+    for p in [[0.14, 0.56], [0.58, 0.78], [0.86, 0.22]] {
+        s.click(p);
+    }
+    // 5. Phaser scorch hits on the right
+    s.game.select(PHASER);
+    for p in [[0.72, 0.34], [0.78, 0.30], [0.82, 0.38]] {
+        s.click(p);
+        s.run(0.18, false, |_| p);
+    }
+    // 6. Machine gun bullet holes sweeping across the lower-right
     s.game.select(MACHINE_GUN);
-    s.run(DT, false, |_| [0.52, 0.64]);
-    s.run(1.3, true, |t| [0.52 + 0.34 * t, 0.64 + 0.07 * (t * 10.0).sin()]);
-    // 6. Lightsaber molten cyan slash across the Terminal
-    s.game.select(LIGHTSABER);
-    s.run(DT, false, |_| [0.55, 0.38]);
-    s.run(0.65, true, |t| [0.55 + 0.22 * t, 0.38 + 0.26 * t]);
-    // 7. Linked Blue & Orange Portals
-    s.game.select(PORTAL_GUN);
-    s.click([0.10, 0.68]);
-    s.click([0.90, 0.32]);
-    // 8. Termites chewing tunnels
+    s.run(DT, false, |_| [0.44, 0.68]);
+    s.run(1.5, true, |t| [0.44 + 0.42 * t, 0.68 + 0.08 * (t * 9.0).sin()]);
+    // 7. Termites chewing tunnels on the bottom-left
     s.game.select(TERMITE);
-    for i in 0..8 {
-        s.click([0.32 + 0.025 * i as f32, 0.72 + 0.02 * (i % 3) as f32]);
+    for i in 0..10 {
+        s.click([0.16 + 0.024 * i as f32, 0.76 + 0.025 * (i % 3) as f32]);
     }
-    // 9. Tortoise + dandelions & Snail with slime trail on bottom-left
-    s.game.select(TORTOISE);
-    s.click([0.18, 0.80]);
-    s.game.select(SNAIL);
-    s.click([0.30, 0.84]);
-    // 10. Sackboy + Pikachu + Ray Gun plasma burns
-    s.game.select(SACKBOY);
-    s.click([0.84, 0.76]);
-    s.game.select(RAY_GUN);
-    for p in [[0.72, 0.42], [0.78, 0.46]] {
-        s.click(p);
-    }
-    // 11. Blazing Flamethrower fire across the center-left
+    s.run(1.8, false, |_| [0.45, 0.45]);
+    // 8. Blazing Flamethrower fire & smoke across the upper-center
     s.game.select(FLAME);
-    s.run(DT, false, |_| [0.28, 0.34]);
-    s.run(1.8, true, |t| [0.28 + 0.34 * t, 0.34 + 0.07 * (t * 7.0).sin()]);
-    // Let creatures & fire come alive for a brief moment
-    s.run(1.2, false, |_| [0.64, 0.42]);
+    s.run(DT, false, |_| [0.34, 0.30]);
+    s.run(2.1, true, |t| [0.34 + 0.32 * t, 0.30 + 0.07 * (t * 7.0).sin()]);
+    s.run(0.35, false, |_| [0.64, 0.36]);
     save_png(&dir.join("mayhem.png"), &s.shot())?;
     s.run(1.0, false, |_| [0.62, 0.62]);
     s.run(DT, false, |_| [0.633, 0.95]);
