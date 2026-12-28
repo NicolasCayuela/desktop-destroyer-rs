@@ -2,96 +2,95 @@
 
 # Desktop Destroyer
 
-Smash, burn, paint and infest a picture of your own desktop. A tribute to a classic Windows toy from 2000,
-rewritten from scratch in Rust with ray-marched 3D tools, plus nine new and rather silly ways to ruin a computer.
+Smash, burn, paint, freeze, zap, and infest a picture of your own desktop. A tribute to the classic Windows toy
+*Desktop Games / Stress Reducers* (2000), rewritten from scratch in Rust + `wgpu` with **78 ray-marched 3D tools**,
+a **hybrid 128-bone glTF `.glb` 3D model loader**, and **fully synthesized audio**.
 
 ![A wrecked desktop](docs/mayhem.jpg)
 
-Nothing real is harmed: the program takes a picture of the screen, keeps it in memory only, and lets you destroy that.
-The picture is never saved or sent anywhere. Press `Esc` and your desktop is back.
+Nothing real is harmed: the program takes a screenshot of your monitor, keeps it in memory only, and lets you
+wreck that copy. The picture is never saved or sent anywhere. Press `Esc` to return to the tool launcher (and `Esc`
+again to quit).
 
-## Tools
+## 78 Tools Across 4 Categories
 
-Pick a tool in the title window, then change it at any time with the toolbar, the menu, the keyboard or the wheel.
+Pick any tool from the scrollable title screen, or switch at any time using the auto-hide bottom toolbar, right-click
+menu, keyboard shortcuts, or mouse wheel.
 
-![Title window](docs/title.jpg)
+| Category | Tools |
+|---|---|
+| **F1 Classics** (20) | Hammer, Chain-saw, Machine gun, Flame-thrower, Color-thrower, Phaser, Stamp, Termites, Washing, Anvil, Cream pie (lobbed), Black hole, Bomb duck, Cat paw, Magnet, Coffee, Plunger, Bowling (10-pin rack + Strike), Axe, Frying pan |
+| **F2 Everyday & Chaos** (20) | Boxing glove, Fly swatter, Grand piano, Meteorite, Egg (lobbed), Snowball (grows as it rolls), Katana, Power drill, Scissors, Magnifier, Spray paint, Paint roller, Rainbow pen, Ketchup, Acid, Slime bucket, Freeze ray, Eraser, Vacuum cleaner, Lipstick |
+| **F3 Weapons & Sci-Fi** (19) | Pump shotgun, Nail gun, Lightning wand, Firework, Dynamite, Big red button, Chickens & Roosters, BSOD USB, Steamroller, Ray Gun, Thundergun, Monkey Bomb (attracts zombies + explodes), Portal Gun (linked teleportation), Gravity Gun, Tool Gun, Crowbar, Lightsaber, Diamond Pickaxe, Infinity Gauntlet |
+| **F4 Pop Culture** (19) | Pikachu, Green Shell, Boomerang, Arm Cannon, Kirby, Sackboy (autonomous Popit thread + stickers & 3D craft props), Blades of Chaos, Keyblade, TNT Crate, Energy Sword, Needler (supercombine), Creeper, BFG 9000, C4 Bomb, Holy Hand Grenade, Super Sheep, Sonic, Pac-Man, Tetromino (stacking blocks) |
 
-| Key | Classic tool | Keys | Silly tool |
-|---|---|---|---|
-| 1 | Hammer | Shift + 1 | Anvil |
-| 2 | Chain-saw | Shift + 2 | Cream pie |
-| 3 | Machine gun | Shift + 3 | Black hole (hold, then let go) |
-| 4 | Flame-thrower | Shift + 4 | Bomb duck |
-| 5 | Color-thrower | Shift + 5 | Cat paw |
-| 6 | Phaser | Shift + 6 | Magnet |
-| 7 | Stamp | Shift + 7 | Coffee |
-| 8 | Termites | Shift + 8 | Plunger (hold, then let go) |
-| 9 | Washing | Shift + 9 | Bowling ball (swing and let go) |
+## Controls
 
 | Control | Action |
 |---|---|
-| Left button | Use the tool |
-| Right button | Menu |
-| `Tab` | Show or hide the toolbar, which steps aside while you smash |
-| Wheel | Next or previous tool |
-| `1`-`9`, `F1`-`F9`, numeric pad | Pick a tool, `Shift` for the silly ones |
-| `Esc` | Quit |
+| Left click / hold | Use the active tool |
+| Right click | Open / close the quick category menu |
+| `Esc` | Return to the scrollable title screen (press `Esc` on title screen to quit) |
+| `←` / `→` or Mouse wheel | Next / previous tool across all 78 tools |
+| `↑` / `↓` or `F1`–`F4` | Switch category tab |
+| `1`–`9`, `0` (`Shift` for 11–20) | Pick tool slot within the active category |
+| `Tab` | Toggle the auto-hide bottom toolbar (appears for 5s on launch, or when moving the mouse near the bottom) |
 
-![Close-ups](docs/tools.jpg)
+## Custom `.glb` 3D Models (Optional, Local Only)
 
-## Build
+Every tool ships with a built-in procedural ray-marched SDF 3D model, so the app works out of the box with zero
+external assets.
+
+If you want to override any tool with a real 3D mesh, drop a glTF 2.0 binary file into `models/<tool-slug>.glb`
+(see [models/README.md](models/README.md) for the exact slug names). The engine automatically loads:
+- Multi-material PBR textures and emissive channels
+- Up to **128-bone skeletal skinning** with SLERP interpolation and automatic walk/run animation selection
+- Optional `models/<tool-slug>.rot` orientation/scale/offset overrides (`rx ry rz [scale [ox oy]]`)
+
+Local `.glb`, `.gltf`, and `.rot` files are ignored by `.gitignore` and never committed to this repository.
+
+## Build & Run
 
 Windows 10 or 11, a GPU with Vulkan or DirectX 12, and a recent stable [Rust](https://rustup.rs) toolchain:
 
-```
+```bash
 cargo run --release
 ```
 
-On the very first start the graphics driver compiles the shaders, so a tool may take a few seconds to appear.
-Drivers usually keep the result for the next start.
+On the very first start, the graphics driver compiles the WGSL shaders, so a tool may take a moment to appear.
+Drivers cache compiled pipelines for subsequent launches.
 
-Other modes:
+### Headless CLI Modes
 
 | Command | Result |
 |---|---|
-| `--demo DIR [tool...]` | Plays the tools on a made-up desktop and writes pictures |
-| `--bench [tool...]` | Measures frame times in 1920x1080 |
-| `--sprite TOOL FILE` | Renders one tool alone on a transparent background |
-| `--wav DIR` | Writes every synthesized sound as a WAV file |
+| `--demo DIR [tool...]` | Plays tools on a synthetic desktop and writes PNG screenshots |
+| `--gallery DIR` | Renders all 4 category sheets (`tab1.png`–`tab4.png`) in 4× SSAA |
+| `--bench [tool...]` | Measures frame times in 1920×1080 |
+| `--sprite TOOL FILE` | Renders one tool alone on a transparent 1024×1024 background |
+| `--wav DIR` | Exports synthesized sounds as WAV files |
 
 Set `DESKTOP_DESTROYER_STATS=1` to print the average frame rate on exit.
 
-## How it works
+## Architecture
 
-- **Tools** are signed distance fields, ray marched with soft shadows, ambient occlusion, layered materials and
-  reflections of your damaged desktop. This is ray marching in a shader; no ray-tracing hardware is needed.
-- **Damage** is painted once into two persistent textures, colour and relief. Lighting is only computed again for the
-  64-pixel tiles that changed.
-- **The tool in hand** is drawn into a texture and slid along with the mouse, so that the cursor stays fluid.
-- **At rest** nothing is drawn at all.
-- **Sounds** are synthesized when the program starts. There are no audio files.
-
-## Performance
-
-Measured in 1920x1080 on a laptop with integrated graphics (Intel Core 7 150U), other programs running:
-
-| | |
-|---|---|
-| Frame time, median over the 18 tools | 1.4 to 6.7 ms (the target of 120 fps allows 8.3 ms) |
-| Simulation | under 0.1 ms per frame |
-| At rest | no drawing: 0% GPU, about 1% of one CPU core |
-| Chain-saw running at 60 fps | about 12% of one CPU core, 35% GPU |
-| Private memory | about 200 MB, graphics memory included |
-
-The heaviest moments, such as many bomb ducks at once, can still go over 8.3 ms on such a machine.
+- **Ray-marched 3D tools** (`src/shaders/tool.wgsl`): signed distance fields with soft penumbra shadows, ambient
+  occlusion, subsurface scattering, layered clearcoat/metal materials, and live reflections of the damaged desktop.
+- **Hybrid glTF mesh pipeline** (`src/mesh.rs`, `src/shaders/mesh.wgsl`): optional drop-in `.glb` meshes rendered
+  with matching studio lighting, depth testing, and 128-bone GPU skinning.
+- **Persistent 3D surface damage** (`src/shaders/decal.wgsl`, `src/shaders/scene.wgsl`): damage writes color, relief
+  height, roughness, and heat into persistent textures; lighting only recalculates on dirty 64-pixel tiles.
+- **Procedural audio engine** (`src/synth.rs`, `src/audio.rs`): **78 distinct SFX + 20 seamless loops** synthesized
+  entirely in Rust at startup (no audio files shipped), with same-frame voice coalescing and smart voice stealing.
 
 ## Credits
 
-The idea and the nine classic tools come from *Desktop Games*, also known as *Stress Reducers* (2000),
-by **Ing. Miroslav Němeček, Gemtree Software**. Thank you for the fun!
+The idea and the nine original classic tools come from *Desktop Games*, also known as *Stress Reducers* (2000),
+by **Ing. Miroslav Němeček, Gemtree Software**. Thank you for the nostalgia and fun!
 
-This is an unofficial fan project. It is not affiliated with or endorsed by the original author or Gemtree Software.
-It contains no code, picture or sound from the original program: all models, textures and sounds were made anew.
+This is an unofficial fan tribute project. It is not affiliated with or endorsed by Gemtree Software or any
+pop-culture IP holder. This repository contains no copyrighted assets, sprites, models, or audio recordings from any
+original game: all built-in procedural models, shaders, and synthesized sounds were written from scratch.
 
 ## License
 

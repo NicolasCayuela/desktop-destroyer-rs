@@ -2559,10 +2559,15 @@ impl Sim {
                     self.kill_termites(x, y, 2.2);
                     let a = self.rng.f() * TAU;
                     self.mark(19, x, y, [1.5, 1.5], a, [0.15, 1.0, 0.25, 2.0]);
-                    let mut b = self.spawn(Kind::Beam, [x + 0.45 * u, y + 0.45 * u, 0.5], 0.12, 0.45);
-                    b.rot = PI / 4.0;
-                    b.color = [0.18, 1.0, 0.28, 4.2];
+                    // Fire green plasma beam directly from the Ray Gun muzzle tip (x + 1.0*u, y + 0.9*u) into the impact point (x, y)
+                    let (mx, my) = (x + 1.0 * u, y + 0.9 * u);
+                    let mut b = self.spawn(Kind::Beam, [(x + mx) * 0.5, (y + my) * 0.5, 0.6], 0.12, 0.34);
+                    b.rot = (y - my).atan2(x - mx);
+                    b.color = [0.18, 1.0, 0.28, 4.4];
                     self.push(b);
+                    let mut muzzle = self.spawn(Kind::Glow, [mx, my, 0.7], 0.10, 1.35);
+                    muzzle.color = [0.22, 1.0, 0.35, 1.0];
+                    self.push(muzzle);
                     self.sparks(x, y, 12, 16.0, [0.2, 1.0, 0.3, 1.0]);
                 }
             }
@@ -2936,8 +2941,8 @@ impl Sim {
                 }
                 PropKind::Timed(tool) => make(tool, p.pos, [1.0, anim, 0.0, 0.0]),
                 PropKind::Zombie => {
-                    let shamble = 0.35 * p.roll[1].sin().abs();
-                    make(ZOMBIE, p.pos, [0.7, anim + p.roll[0], 0.0, shamble])
+                    // Use pure skeletal Walk animation without extra cartoon lift/waddle distortion
+                    make(ZOMBIE, p.pos, [0.0, anim + p.roll[0], 0.0, 0.0])
                 }
                 PropKind::Rover(CHICKEN) => {
                     let hop_lift = 1.15 * p.roll[1].sin().abs();

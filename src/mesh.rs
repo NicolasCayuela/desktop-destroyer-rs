@@ -80,6 +80,8 @@ pub struct GpuMesh {
     bone_buf: wgpu::Buffer,
     parts: Vec<MeshPart>,
     skel: Option<Skeleton>,
+    /// In-game held-tool adjustment (not applied to menu icons): `(scale_mul, offset_x_units, offset_y_units_down)`.
+    held_xform: [f32; 3],
 }
 
 pub struct MeshRenderer {
@@ -242,6 +244,14 @@ impl MeshRenderer {
         scissor: Option<[u32; 4]>,
     ) {
         let Some(Some(m)) = self.meshes.get(tool) else { return };
+        let mut a = a;
+        if a[3] < 0.5 {
+            // Apply per-model in-game scale & muzzle-alignment offset (leaves menu icons centered!)
+            let [sc, ox, oy] = m.held_xform;
+            a[0] += ox * a[2];
+            a[1] += oy * a[2];
+            a[2] *= sc;
+        }
         // Stage per-draw uniforms & bone matrices via copy_buffer_to_buffer so multiple draws in one frame never overwrite each other
         if let Some(skel) = &m.skel {
             let bones = eval_skeleton(skel, b[1], a[3] > 0.5);
@@ -484,15 +494,19 @@ fn rot_euler_deg(rx: f32, ry: f32, rz: f32) -> Mat4 {
     mat_mul(mz, mat_mul(my, mx))
 }
 
-fn read_rot_mat(path: &Path) -> Mat4 {
+fn read_rot_xform(path: &Path) -> (Mat4, [f32; 3]) {
     let rot_path = path.with_extension("rot");
     if let Ok(text) = std::fs::read_to_string(rot_path) {
         let nums: Vec<f32> = text.split_whitespace().filter_map(|s| s.parse().ok()).collect();
         if nums.len() >= 3 {
-            return rot_euler_deg(nums[0], nums[1], nums[2]);
+            let rot = rot_euler_deg(nums[0], nums[1], nums[2]);
+            let sc = nums.get(3).copied().unwrap_or(1.0);
+            let ox = nums.get(4).copied().unwrap_or(0.0);
+            let oy = nums.get(5).copied().unwrap_or(0.0);
+            return (rot, [sc, ox, oy]);
         }
     }
-    ID_MAT
+    (ID_MAT, [1.0, 0.0, 0.0])
 }
 
 fn load_glb(
@@ -635,14 +649,18 @@ fn load_glb(
         }
         let mut channels = Vec::new();
         let mut duration = 0.0f32;
-        // Prefer walk/run/jog animations over calibration or explode clips (e.g. Sonic `sn_jog_loop`, Creeper `walk`)
+        // Prefer walk/jog/run animations over calibration or explode clips (e.g. Sonic `sn_jog_loop`, Zombie/Creeper `Walk`)
         let best_anim = doc.animations().max_by_key(|a| {
             let n = a.name().unwrap_or("").to_ascii_lowercase();
-            let score: i32 = if n == "sn_jog_loop" || n == "walk" || n == "run" {
+            let score: i32 = if n == "sn_jog_loop" {
+                110
+            } else if n == "walk" {
+                105
+            } else if n == "run" {
                 100
-            } else if n.contains("jog_loop") || n.contains("walk_loop") || n.contains("run_loop") {
+            } else if n.contains("walk_loop") || n.contains("jog_loop") || n.contains("run_loop") {
                 90
-            } else if n.contains("run") || n.contains("walk") || n.contains("jog") {
+            } else if n.contains("walk") || n.contains("run") || n.contains("jog") {
                 70
             } else if n.contains("idle") {
                 40
@@ -672,7 +690,7 @@ fn load_glb(
         (nodes, channels, duration)
     };
 
-    let rot_mat = read_rot_mat(path);
+    let (rot_mat, held_xform) = read_rot_xform(path);
     let skel = if let Some(skin) = doc.skins().next() {
         let (nodes, channels, duration) = build_nodes();
         let joints: Vec<usize> = skin.joints().map(|j| j.index()).collect();
@@ -794,5 +812,5 @@ fn load_glb(
         contents: bytemuck::cast_slice(&inds),
         usage: wgpu::BufferUsages::INDEX,
     });
-    Ok(GpuMesh { vbuf, ibuf, bone_buf, parts, skel })
+    Ok(GpuMesh { vbuf, ibuf, bone_buf, parts, skel, held_xform })
 }
