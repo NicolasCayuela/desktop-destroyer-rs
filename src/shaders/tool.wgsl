@@ -30,7 +30,7 @@ fn aim(p: vec3f, tip: vec3f, lift: f32) -> vec3f { // x runs from the tip to the
 fn bound(p: vec3f) -> f32 {
     var a = vec3f(0.0); var b = vec3f(0.0); var r = 0.0; let d = vec3f(0.703, -0.703, 0.105);
     switch TOOL {
-        case 1: { a = vec3f(-0.4, 0.0, 0.2); b = vec3f(6.8, 0.0, 1.0); r = 1.5; }
+        case 1: { a = vec3f(-0.4, 0.0, 0.2); b = vec3f(6.8, 2.2 * PRESS, 1.0 + 1.5 * PRESS); r = 1.85; }
         case 2: { a = vec3f(0.5, -0.5, 0.75); b = a + d * 7.6; r = 2.6; }
         case 3, 4: { a = vec3f(2.75, -3.0, 0.8); b = a + d * 7.0; r = 0.9; }
         case 5: { a = vec3f(0.75, -0.75, 0.75); b = a + d * 6.2; r = 2.0; }
@@ -61,9 +61,11 @@ fn map(p0: vec3f) -> vec2f {
         r = u2(r, box3(l - vec3f(0.0, -0.95, 0.0), vec3f(mix(0.38, 0.07, w), 0.65, 0.36), 0.03) * 0.75, 1.0);
         let g = 0.20 + 0.07 * smoothstep(2.0, 6.0, l.x) + 0.02 * sin(l.x * 1.6);
         r = u2(r, (length(vec2f(l.y, l.z * 0.8)) - g) * 0.85 + max(0.0, max(l.x - 6.4, -0.5 - l.x)), 2.0);
-    } else if (TOOL == 1) { // chain-saw
-        let shake = vec3f(sin(ANIM * 91.0), cos(ANIM * 77.0), 0.0) * (0.02 + 0.045 * PRESS);
-        var q = p - vec3f(-0.35, 0.0, 0.25 - 0.2 * PRESS) - shake; q = vec3f(q.x, q.y, q.z - q.x * 0.12);
+    } else if (TOOL == 1) { // chain-saw: tilts and plunges into the screen when cutting
+        let shake = vec3f(sin(ANIM * 91.0), cos(ANIM * 77.0), 0.0) * (0.02 + 0.065 * PRESS);
+        let q0 = p - vec3f(-0.35, 0.0, 0.25 - 0.35 * PRESS) - shake;
+        let tilt = rot(q0.xy, -0.34 * PRESS);
+        let q = vec3f(tilt.x, tilt.y, q0.z - tilt.x * (0.12 + 0.20 * PRESS));
         let bar = vec2f(clamp(q.x, 0.45, 4.0), 0.0); let rd = length(q.xy - bar) - 0.40;
         r = u2(r, max(rd, abs(q.z) - 0.06), 1.0);
         let along = select(q.x + 0.0, atan2(q.y, 0.45 - q.x) * 0.5, q.x < 0.45) * sign(q.y + 1e-4);
@@ -101,7 +103,8 @@ fn map(p0: vec3f) -> vec2f {
         r = u2(r, box3(q - vec3f(6.4, -0.1, 0.0), vec3f(1.1, 0.12, 0.12), 0.05), 1.0);
         r = u2(r, box3(q - vec3f(7.4, -0.3, 0.0), vec3f(0.16, 0.65, 0.3), 0.1), 11.0);
     } else if (TOOL == 3) { // flame-thrower
-        let q = aim(p, vec3f(2.75, -3.0, 0.8), 0.12); OBJ = q;
+        let rec = vec3f(0.707, -0.707, 0.0) * (0.14 * PRESS + 0.04 * PRESS * sin(ANIM * 55.0));
+        let q = aim(p - rec, vec3f(2.75, -3.0, 0.8), 0.12); OBJ = q;
         let flare = 0.24 + 0.10 * smoothstep(0.5, 0.0, q.x);
         r = u2(r, max(cylx(q, 0.0, 2.6, flare, 0.03), flare - 0.09 - length(q.yz) - step(0.7, q.x)) * 0.9, 1.0);
         r = u2(r, cylx(q, 0.62, 0.8, 0.34, 0.04), 4.0);
@@ -113,7 +116,8 @@ fn map(p0: vec3f) -> vec2f {
         r = u2(r, cap3(q, vec3f(2.6, 0.0, 0.55), vec3f(0.35, 0.0, 0.42), 0.06), 8.0); // pilot line
         r = u2(r, length(q - vec3f(0.22, 0.0, 0.42)) - 0.07, 17.0);
     } else if (TOOL == 4) { // color-thrower
-        let q = aim(p, vec3f(2.75, -3.0, 0.8), 0.12); OBJ = q;
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.24 * FIRE;
+        let q = aim(p - rec, vec3f(2.75, -3.0, 0.8), 0.12); OBJ = q;
         r = u2(r, max(cylx(q, 0.0, 2.3, 0.25, 0.03), 0.17 - length(q.yz) - step(0.7, q.x)), 1.0);
         r = u2(r, cylx(q, 0.0, 0.28, 0.33, 0.05), 1.0);
         r = u2(r, cylx(q, 2.1, 3.5, 0.45, 0.10), 19.0);
@@ -123,7 +127,8 @@ fn map(p0: vec3f) -> vec2f {
         r = u2(r, cylx(q, 4.84, 5.0, 0.60, 0.03), 1.0);
         r = u2(r, cylx(q, 6.5, 7.0, 0.50, 0.18), 2.0);
     } else if (TOOL == 5) { // phaser
-        let q = aim(p, vec3f(0.75, -0.75, 0.75), 0.15); OBJ = q;
+        let rec = vec3f(0.707, -0.707, 0.0) * (0.18 * FIRE + 0.03 * FIRE * sin(ANIM * 60.0));
+        let q = aim(p - rec, vec3f(0.75, -0.75, 0.75), 0.15); OBJ = q;
         let ring = 0.10 * cos(q.x * 12.0);
         r = u2(r, max(cylx(q, 0.0, 3.4, 0.46 + ring, 0.08) * 0.6, 0.2 - length(q.yz) - step(0.6, q.x)), 8.0);
         r = u2(r, cylx(q, 0.12, 3.3, 0.36, 0.05), 17.0);
@@ -189,10 +194,8 @@ fn map(p0: vec3f) -> vec2f {
         let sw = 0.045 * sin(atan2(d.y, d.x) * 5.0 + d.z * 16.0);
         c = smin(c, ell(d, vec3f(0.36, 0.36, 0.40)) + sw, 0.12);
         let t = q - vec3f(0.0, 0.0, 0.62);
-        c = smin(c, ell(t, vec3f(0.52, 0.52, 0.42)) + 0.05 * sin(atan2(t.y, t.x) * 6.0 + t.z * 14.0), 0.15);
+        c = smin(c, ell(t, vec3f(0.52, 0.52, 0.48)) + 0.05 * sin(atan2(t.y, t.x) * 6.0 + t.z * 14.0), 0.15);
         r = u2(r, c * 0.8, 22.0);
-        r = u2(r, length(q - vec3f(0.0, 0.0, 1.12)) - 0.24, 19.0);
-        r = u2(r, cap3(q, vec3f(0.0, 0.0, 1.3), vec3f(0.16, 0.28, 1.62), 0.022), 6.0);
     } else if (TOOL == 11) { // pocket black hole
         let q = p - vec3f(0.0, 0.0, 1.0); let f = vec3f(q.x, rot(q.yz, 1.1)); OBJ = f;
         r = u2(r, length(q) - 0.42 * (1.0 - PRESS) - 0.02, 24.0);
@@ -261,8 +264,959 @@ fn map(p0: vec3f) -> vec2f {
             b = max(b, 0.13 - length(q - h * max(dot(q, h), 0.55)));
         }
         r = u2(r, b, 30.0);
-    } else { // washing gun
-        let q = aim(p, vec3f(1.1, -1.1, 0.9), 0.12); OBJ = q;
+    } else if (TOOL == 18) { // axe
+        let dir = vec2f(0.8, -0.6); let hc = vec2f(0.7, 0.9); let piv = hc + dir * 6.5;
+        let up = 1.0 - PRESS;
+        let q = vec3f(rot(p.xy - piv, 0.65 * up) + piv, p.z - 0.55 - up * 0.9); OBJ = q;
+        let l = vec3f(dot(q.xy - hc, dir), dot(q.xy - hc, vec2f(-0.6, -0.8)), q.z);
+        // curved wooden handle
+        let curve = 0.22 * sin(clamp(l.x / 6.5, 0.0, 1.0) * 3.14);
+        let g = 0.20 + 0.08 * smoothstep(3.5, 6.4, l.x);
+        r = u2(r, (length(vec2f(l.y - curve, l.z * 0.78)) - g) * 0.85 + max(0.0, max(l.x - 6.6, -0.5 - l.x)), 2.0);
+        // flared bearded steel axe head
+        let bw = mix(0.32, 0.04, smoothstep(0.0, 1.45, l.y));
+        let flare = 0.45 + 0.55 * smoothstep(0.1, 1.45, l.y);
+        var hd = box3(l - vec3f(0.0, 0.65, 0.0), vec3f(flare, 0.85, bw), 0.06) * 0.75;
+        hd = max(hd, length(l.xy - vec2f(0.0, -0.25)) - 1.85);
+        r = u2(r, hd, select(4.0, 1.0, l.y > 0.95));
+        r = u2(r, box3(l - vec3f(0.0, -0.15, 0.0), vec3f(0.42, 0.35, 0.34), 0.07), 4.0);
+    } else if (TOOL == 19) { // frying pan
+        let up = 1.0 - PRESS;
+        let q = vec3f(rot(p.xy - vec2f(3.8, -3.8), 0.45 * up) + vec2f(3.8, -3.8), p.z - 0.55 - up * 0.8); OBJ = q;
+        let pan = q - vec3f(0.0, 0.0, 0.15);
+        let rim = max(cylx(pan.zxy, -0.25, 0.25, 1.55, 0.06), -cylx(pan.zxy, -0.10, 0.45, 1.38, 0.04));
+        r = u2(r, rim, 21.0);
+        r = u2(r, cylx(pan.zxy, -0.22, -0.08, 1.40, 0.02), 4.0);
+        let h = aim(q, vec3f(1.25, -1.25, 0.22), 0.12);
+        r = u2(r, box3(h - vec3f(1.6, 0.0, 0.0), vec3f(1.65, 0.24, 0.12), 0.07), 11.0);
+        r = u2(r, box3(h - vec3f(0.35, 0.0, 0.0), vec3f(0.45, 0.22, 0.10), 0.04), 1.0);
+    } else if (TOOL == 20) { // boxing glove: corkscrew punch + squash-and-stretch
+        let punch = PRESS * 0.85;
+        let p_off = p - vec3f(0.2 - punch * 0.55, -0.2 + punch * 0.55, 0.95 - punch * 0.70);
+        let q0 = aim(p_off, vec3f(0.0), 0.15);
+        let cork = rot(q0.yz, 0.55 * PRESS);
+        let sq = 1.0 + 0.14 * PRESS;
+        let q = vec3f(q0.x * sq, cork.x / sqrt(sq), cork.y / sqrt(sq)); OBJ = q;
+        var g = ell(q - vec3f(1.25, 0.05, 0.05), vec3f(1.35, 1.15, 0.95));
+        g = smin(g, ell(q - vec3f(0.95, -0.95, 0.18), vec3f(0.85, 0.48, 0.55)), 0.28); // thumb
+        g = smin(g, cylx(q, 2.1, 3.6, 0.78, 0.18), 0.25); // wrist cuff
+        r = u2(r, g * 0.85, 3.0);
+        r = u2(r, cylx(q, 2.35, 3.45, 0.82, 0.05), 15.0); // white wrist strap
+        r = u2(r, box3(q - vec3f(2.9, 0.0, 0.82), vec3f(0.45, 0.28, 0.06), 0.03), 19.0); // label
+    } else if (TOOL == 21) { // fly swatter
+        let up = 1.0 - PRESS;
+        let q = vec3f(rot(p.xy - vec2f(3.6, -3.6), 0.55 * up) + vec2f(3.6, -3.6), p.z - 0.45 - up * 0.9); OBJ = q;
+        let h = aim(q, vec3f(0.0, 0.0, 0.2), 0.08);
+        // perforated paddle
+        var pad = box3(h - vec3f(0.0, 0.0, 0.0), vec3f(1.35, 1.15, 0.06), 0.15);
+        let grid = abs(fract(h.xy * 2.4) - 0.5);
+        let hole = max(max(grid.x, grid.y) - 0.34, abs(h.x) - 1.12);
+        pad = max(pad, -(max(hole, abs(h.y) - 0.92)));
+        r = u2(r, pad * 0.8, 14.0);
+        r = u2(r, cylx(h, 1.25, 5.2, 0.09, 0.03), 1.0);
+        r = u2(r, cylx(h, 4.4, 5.8, 0.22, 0.08), 3.0);
+    } else if (TOOL == 22) { // grand piano
+        let q = p - vec3f(0.0, 0.2, 1.4 - 1.15 * PRESS); OBJ = q;
+        var body = box3(q - vec3f(0.0, 0.25, 0.0), vec3f(1.55, 0.95, 0.55), 0.12);
+        body = smin(body, ell(q - vec3f(-0.45, 0.75, 0.0), vec3f(1.25, 0.85, 0.52)), 0.15);
+        r = u2(r, body * 0.85, 38.0);
+        // keyboard tray
+        r = u2(r, box3(q - vec3f(0.0, -0.78, 0.15), vec3f(1.45, 0.22, 0.42), 0.04), 15.0);
+        // black sharps
+        let kx = fract((q.x + 1.3) * 3.2) - 0.5;
+        let bk = box3(vec3f(kx / 3.2, q.y + 0.68, q.z - 0.42), vec3f(0.05, 0.11, 0.18), 0.01);
+        r = u2(r, max(bk, abs(q.x) - 1.25), 38.0);
+        // gold trim
+        r = u2(r, box3(q - vec3f(0.0, -0.52, 0.56), vec3f(1.35, 0.04, 0.04), 0.01), 8.0);
+    } else if (TOOL == 23) { // meteorite: tumbles in 3D while hovering
+        let q0 = p - vec3f(0.0, 0.0, 1.35 - 1.1 * PRESS);
+        let r1 = rot(q0.xz, ANIM * 1.4); let r2 = rot(vec2f(q0.y, r1.y), ANIM * 0.9);
+        let q = vec3f(r1.x, r2.x, r2.y); OBJ = q;
+        let crag = noise3(q * 2.4) * 0.35 + noise3(q * 5.8) * 0.12;
+        let rock = length(q * vec3f(0.92, 1.05, 0.95)) - 1.22 + crag;
+        let crack = smoothstep(0.62, 0.75, noise3(q * 4.2 + 2.0));
+        r = u2(r, rock * 0.72, select(21.0, 41.0, crack > 0.5));
+    } else if (TOOL == 24) { // egg: tilts & wobbles before lob
+        let q0 = p - vec3f(0.0, 0.1, 0.95);
+        let q = vec3f(rot(q0.xy, 0.32 * PRESS + 0.08 * sin(ANIM * 18.0) * PRESS), q0.z); OBJ = q;
+        let taper = 1.0 + 0.24 * clamp(q.y / 1.15, -1.0, 1.0);
+        let d = (length(vec3f(q.x * taper, q.y * 0.78, q.z * taper)) - 0.88) * 0.85;
+        r = u2(r, d, 48.0);
+    } else if (TOOL == 25) { // rolling snowball with coal-stone smiley face :) that grows as it rolls
+        let sc = 1.0 + FIRE * 1.15;
+        let q0 = (p - vec3f(0.0, 0.0, 0.95 * sc)) / sc;
+        let q = vec3f(rot(q0.xy, ANIM * 0.8), q0.z); OBJ = q;
+        let lum = noise3(q * 3.8) * 0.08 + noise3(q * 9.0) * 0.025;
+        r = u2(r, (length(q) - 1.02 + lum) * 0.85 * sc, 46.0);
+        // dark pebble eyes + curved stone smiley :)
+        let sx = vec3f(abs(q.x), q.y, q.z);
+        r = u2(r, (length(sx - vec3f(0.32, 0.30, 0.92)) - 0.12) * sc, 21.0);
+        for (var i = 0; i < 5; i++) {
+            let t = (f32(i) - 2.0) * 0.34;
+            let sp = vec3f(sin(t) * 0.52, -0.18 - cos(t) * 0.28, 0.88);
+            r = u2(r, (length(q - sp) - 0.085) * sc, 21.0);
+        }
+    } else if (TOOL == 26) { // katana: swings & slashes when held
+        let q0 = vec3f(rot(p.xy, -0.38 * PRESS), p.z);
+        let q = aim(q0, vec3f(0.15, -0.15, 0.65 - PRESS * 0.42), 0.08 + 0.16 * PRESS); OBJ = q;
+        let curve = 0.025 * q.x * q.x;
+        let blade = box3(vec3f(q.x - 2.6, q.y - curve, q.z), vec3f(2.65, 0.18 - 0.05 * smoothstep(0.0, 0.9, -q.x + 0.8), 0.035), 0.015);
+        r = u2(r, blade * 0.85, 1.0);
+        r = u2(r, cylx(q - vec3f(0.0, 0.025 * 5.25 * 5.25, 0.0), 5.2, 5.36, 0.46, 0.04), 8.0); // tsuba guard
+        let wrap = 0.03 * sin(q.x * 16.0);
+        r = u2(r, cylx(q - vec3f(0.0, 0.68, 0.0), 5.35, 7.2, 0.19 + wrap, 0.05), 11.0);
+        r = u2(r, cylx(q - vec3f(0.0, 0.68, 0.0), 7.15, 7.35, 0.21, 0.04), 8.0);
+    } else if (TOOL == 27) { // power drill: plunges into the screen when drilling
+        let shake = vec3f(sin(ANIM * 85.0), cos(ANIM * 92.0), 0.0) * 0.05 * PRESS;
+        let q = aim(p - shake, vec3f(0.25 - 0.35 * PRESS, -0.25 + 0.35 * PRESS, 0.75 - 0.45 * PRESS), 0.15 + 0.12 * PRESS); OBJ = q;
+        // spiral drill bit
+        let ang = atan2(q.z, q.y) + q.x * 5.5 - ANIM * (4.0 + 30.0 * PRESS);
+        let flute = 0.045 * sin(ang * 2.0);
+        r = u2(r, cylx(q, 0.0, 2.2, 0.14 + flute, 0.02) * 0.75, 1.0);
+        r = u2(r, cylx(q, 2.1, 2.9, 0.36, 0.05), 4.0); // chuck
+        r = u2(r, cylx(q, 2.85, 5.4, 0.68, 0.22), 10.0); // yellow motor body
+        r = u2(r, box3(q - vec3f(4.6, -1.05, 0.0), vec3f(0.45, 0.95, 0.34), 0.14), 11.0); // grip
+        r = u2(r, box3(q - vec3f(4.7, -2.0, 0.0), vec3f(0.75, 0.35, 0.52), 0.10), 4.0); // battery pack
+    } else if (TOOL == 28) { // scissors: rhythmic snip-snip while held
+        let snip = 0.5 + 0.5 * sin(ANIM * 26.0);
+        let open = mix(0.30, 0.03 + 0.24 * snip, PRESS);
+        let q = aim(p, vec3f(0.2, -0.2, 0.6 - 0.18 * PRESS), 0.08); OBJ = q;
+        let piv = vec2f(2.6, 0.0);
+        let b1 = vec3f(rot(q.xy - piv, open) + piv, q.z - 0.04);
+        let b2 = vec3f(rot(q.xy - piv, -open) + piv, q.z + 0.04);
+        r = u2(r, box3(b1 - vec3f(1.5, 0.08, 0.0), vec3f(1.65, 0.16, 0.035), 0.02), 1.0);
+        r = u2(r, box3(b2 - vec3f(1.5, -0.08, 0.0), vec3f(1.65, 0.16, 0.035), 0.02), 1.0);
+        r = u2(r, cylx(vec3f(q.z, q.x - 2.6, q.y), -0.1, 0.1, 0.12, 0.02), 4.0); // screw
+        // twin finger rings
+        r = u2(r, length(vec2f(length((b1.xy - vec2f(4.1, 0.55)) * vec2f(0.75, 1.0)) - 0.52, b1.z)) - 0.11, 3.0);
+        r = u2(r, length(vec2f(length((b2.xy - vec2f(4.1, -0.55)) * vec2f(0.75, 1.0)) - 0.52, b2.z)) - 0.11, 3.0);
+    } else if (TOOL == 29) { // magnifying glass: focus tremor + intense glowing sunspot
+        let vib = vec3f(sin(ANIM * 42.0), cos(ANIM * 37.0), 0.0) * 0.025 * PRESS;
+        let q = aim(p - vib, vec3f(0.0, 0.0, 0.85 - 0.15 * PRESS), 0.10); OBJ = q;
+        let rim = length(vec2f(length(q.xy) - 1.25, q.z)) - 0.14;
+        r = u2(r, rim, 8.0);
+        // lens glass with pulsing focused sunspot when burning
+        let spot = 0.28 + 0.09 * sin(ANIM * 24.0);
+        r = u2(r, max(length(q.xy) - 1.18, abs(q.z) - 0.08), select(35.0, 43.0, PRESS > 0.5 && length(q.xy) < spot));
+        r = u2(r, cylx(q, 1.32, 1.8, 0.18, 0.04), 8.0);
+        r = u2(r, cylx(q, 1.75, 4.4, 0.24, 0.10), 2.0);
+    } else if (TOOL == 30) { // spray paint can: shakes & presses nozzle
+        let shake = vec3f(sin(ANIM * 40.0), cos(ANIM * 35.0), 0.0) * 0.03 * PRESS;
+        let q = aim(p - shake, vec3f(0.9, -0.9, 0.85), 0.14); OBJ = q;
+        r = u2(r, cylx(q, 0.08 * PRESS, 0.42, 0.18, 0.04), 15.0); // nozzle presses down
+        r = u2(r, cylx(q, 0.40, 1.05, mix(0.26, 0.72, smoothstep(0.4, 1.05, q.x)), 0.06) * 0.85, 1.0); // dome
+        r = u2(r, cylx(q, 1.0, 4.2, 0.72, 0.08), 3.0); // can body
+        r = u2(r, cylx(q, 1.8, 3.1, 0.74, 0.02), 15.0); // label band
+    } else if (TOOL == 31) { // paint roller: presses down onto the screen
+        let q = aim(p, vec3f(0.0, 0.0, 0.85 - 0.42 * PRESS), 0.12 + 0.14 * PRESS); OBJ = q;
+        // foam roller perpendicular to handle
+        let rol = vec3f(q.y, q.x, q.z);
+        r = u2(r, cylx(rol, -1.45, 1.45, 0.48, 0.10), 47.0);
+        r = u2(r, cap3(q, vec3f(0.0, 1.55, 0.0), vec3f(1.2, 1.55, 0.0), 0.07), 1.0);
+        r = u2(r, cap3(q, vec3f(1.2, 1.55, 0.0), vec3f(1.6, 0.0, 0.0), 0.07), 1.0);
+        r = u2(r, cylx(q, 1.6, 2.8, 0.08, 0.02), 1.0);
+        r = u2(r, cylx(q, 2.7, 4.9, 0.26, 0.10), 3.0);
+    } else if (TOOL == 32) { // rainbow pen: tilts and presses onto the screen
+        let q = aim(p, vec3f(0.1, -0.1, 0.75 - 0.42 * PRESS), 0.15 + 0.18 * PRESS); OBJ = q;
+        let tip = mix(0.04, 0.26, clamp(q.x / 1.1, 0.0, 1.0));
+        r = u2(r, cylx(q, 0.0, 1.1, tip, 0.02) * 0.85, 1.0);
+        r = u2(r, cylx(q, 1.05, 5.4, 0.28, 0.06), 47.0);
+        r = u2(r, cylx(q, 5.35, 5.8, 0.25, 0.08), 8.0);
+        r = u2(r, box3(q - vec3f(4.6, 0.33, 0.0), vec3f(0.75, 0.05, 0.07), 0.02), 8.0); // clip
+    } else if (TOOL == 33) { // ketchup squeeze bottle
+        let sq = 1.0 - 0.14 * PRESS;
+        let q = aim(p, vec3f(0.3, -0.3, 0.8), 0.15); OBJ = q;
+        let tip = mix(0.07, 0.24, clamp(q.x / 0.85, 0.0, 1.0));
+        r = u2(r, cylx(q, 0.0, 0.85, tip, 0.02) * 0.85, 19.0);
+        r = u2(r, cylx(q, 0.8, 1.15, 0.42, 0.06), 19.0);
+        let b = vec3f(q.x, q.y / sq, q.z * sq);
+        r = u2(r, cylx(b, 1.1, 4.4, 0.72, 0.24) * 0.85, 3.0);
+        r = u2(r, box3(b - vec3f(2.7, 0.0, 0.68), vec3f(0.75, 0.46, 0.08), 0.06), 15.0); // white label
+    } else if (TOOL == 34) { // acid flask: tilts to pour when held
+        let q0 = vec3f(rot(p.xy, 0.55 * PRESS), p.z);
+        let q = aim(q0, vec3f(0.25, -0.25, 0.85 - 0.25 * PRESS), 0.15); OBJ = q;
+        r = u2(r, cylx(q, 0.0, 1.4, 0.26, 0.05), 35.0); // glass neck
+        r = u2(r, cylx(q, 0.0, 0.18, 0.35, 0.04), 35.0); // lip
+        let bulb = length(q - vec3f(2.35, 0.0, 0.0)) - 1.15;
+        r = u2(r, bulb, select(35.0, 39.0, q.x > 1.85)); // glowing green acid inside
+    } else if (TOOL == 35) { // slime bucket with glossy dripping green jelly
+        let tilt = 0.25 + 0.9 * PRESS;
+        let q = vec3f(rot(p.xy - vec2f(1.2, 1.2), -tilt), p.z - 0.95); OBJ = q;
+        let r_b = mix(0.78, 1.05, clamp((q.y + 1.0) / 2.0, 0.0, 1.0));
+        let bkt = max(cylx(q.yxz, -1.0, 1.0, r_b, 0.06), -cylx(q.yxz, -0.82, 1.2, r_b - 0.10, 0.04)) * 0.85;
+        r = u2(r, bkt, 1.0);
+        var sl = cylx(q.yxz, 0.55, 0.98, 0.98, 0.14);
+        sl = smin(sl, ell(q - vec3f(-0.98, 0.52, 0.25), vec3f(0.22, 0.42, 0.22)), 0.16);
+        sl = smin(sl, ell(q - vec3f(-0.85, 0.20, 0.52), vec3f(0.16, 0.34, 0.16)), 0.12);
+        r = u2(r, sl * 0.85, 39.0);
+        r = u2(r, length(vec2f(length(q.xy - vec2f(0.0, 0.95)) - 1.08, q.z)) - 0.06, 4.0);
+    } else if (TOOL == 36) { // freeze ray: vibrates & recoils when firing
+        let rec = vec3f(0.707, -0.707, 0.0) * (0.14 * PRESS + 0.03 * PRESS * sin(ANIM * 50.0));
+        let q = aim(p - rec, vec3f(0.65, -0.65, 0.8), 0.14); OBJ = q;
+        r = u2(r, cylx(q, 0.0, 0.35, 0.52, 0.06), 35.0); // cryo dish
+        r = u2(r, cylx(q, 0.3, 3.2, 0.32, 0.05), 1.0);
+        r = u2(r, cylx(q, 1.1, 2.7, 0.48, 0.08), 40.0); // glowing ice chamber
+        r = u2(r, box3(q - vec3f(4.2, 0.0, 0.0), vec3f(1.1, 0.62, 0.55), 0.18), 14.0);
+        let g = vec3f(rot(q.xy - vec2f(4.8, -0.65), -0.35), q.z);
+        r = u2(r, box3(g - vec3f(0.0, -0.65, 0.0), vec3f(0.28, 0.72, 0.26), 0.10), 11.0);
+    } else if (TOOL == 37) { // pink-blue school eraser: rhythmic scrubbing motion
+        let scrub = 0.24 * sin(ANIM * 28.0) * PRESS;
+        let q = aim(p - vec3f(scrub, -scrub, 0.0), vec3f(0.0, 0.0, 0.55 - PRESS * 0.28), 0.12 + 0.10 * PRESS); OBJ = q;
+        let body = box3(q - vec3f(1.1, 0.0, 0.0), vec3f(1.35, 0.68, 0.34), 0.08);
+        r = u2(r, body, select(33.0, 14.0, q.x > 1.55));
+        r = u2(r, box3(q - vec3f(1.25, 0.0, 0.0), vec3f(0.32, 0.71, 0.37), 0.03), 15.0); // paper sleeve
+    } else if (TOOL == 38) { // recognizable wheeled canister vacuum cleaner with hose & floor nozzle
+        let vib = vec3f(sin(ANIM * 75.0), cos(ANIM * 68.0), 0.0) * 0.03 * PRESS;
+        let q = aim(p - vib, vec3f(0.15, -0.15, 0.72), 0.12); OBJ = q;
+        // wide flat suction floor nozzle right at cursor
+        r = u2(r, box3(q - vec3f(0.28, 0.0, 0.0), vec3f(0.42, 1.22, 0.22), 0.08), 4.0);
+        r = u2(r, box3(q - vec3f(0.28, 0.0, 0.24), vec3f(0.25, 0.92, 0.04), 0.02), 3.0); // red bumper strip
+        // telescopic chrome wand
+        r = u2(r, cylx(q, 0.65, 2.75, 0.16, 0.03), 1.0);
+        // flexible curved black hose connecting to wheeled canister
+        let hose = cap3(q, vec3f(2.7, 0.0, 0.0), vec3f(3.8, 0.45, 0.25), 0.19);
+        r = u2(r, hose, 11.0);
+        // sleek glossy red canister body + top handle + 2 big side wheels
+        let can = smin(ell(q - vec3f(4.85, 0.05, 0.12), vec3f(1.35, 0.92, 0.78)), box3(q - vec3f(5.1, 0.05, 0.0), vec3f(1.05, 0.72, 0.62), 0.28), 0.25);
+        r = u2(r, can * 0.85, 3.0);
+        r = u2(r, box3(q - vec3f(4.8, 0.05, 0.85), vec3f(0.65, 0.16, 0.10), 0.05), 4.0); // top carry handle
+        r = u2(r, cylx((q - vec3f(5.15, 0.0, -0.05)).yxz, -1.05, 1.05, 0.58, 0.08), 11.0); // big rear wheels
+        r = u2(r, cylx((q - vec3f(5.15, 0.0, -0.05)).yxz, -1.08, 1.08, 0.28, 0.04), 1.0); // silver wheel hubs
+    } else if (TOOL == 39) { // 3D bowling pin prop (white lacquer with two iconic red neck stripes)
+        let q0 = p - vec3f(0.0, 0.0, 0.95);
+        let q = vec3f(rot(q0.xy, FIRE), q0.z); OBJ = q;
+        // classic lathe profile along y in [-1.25 .. 1.35] (square instead of pow(neg, 2.0))
+        let t = clamp((q.y + 1.25) / 2.6, 0.0, 1.0);
+        let d1 = (t - 0.68) * 6.0; let d2 = (t - 0.88) * 7.5;
+        let rad = 0.26 + 0.30 * sin(t * 2.8) * smoothstep(0.95, 0.25, t) - 0.16 * exp(-(d1 * d1)) + 0.12 * exp(-(d2 * d2));
+        let d = max(length(q.xz) - rad, max(-q.y - 1.25, q.y - 1.35)) * 0.72;
+        let stripe = (abs(q.y - 0.42) < 0.085) || (abs(q.y - 0.64) < 0.085);
+        r = u2(r, d, select(15.0, 3.0, stripe));
+    } else if (TOOL == 40) { // lipstick: presses tip onto the screen
+        let q = aim(p, vec3f(0.15, -0.15, 0.75 - 0.42 * PRESS), 0.15 + 0.14 * PRESS); OBJ = q;
+        // slanted crimson tip
+        let tip = max(cylx(q, 0.0, 1.2, 0.32, 0.04), (0.35 - q.x - q.y * 0.8) * 0.7);
+        r = u2(r, tip, 19.0);
+        r = u2(r, cylx(q, 1.15, 2.4, 0.38, 0.04), 8.0); // gold collar
+        r = u2(r, cylx(q, 2.35, 4.5, 0.44, 0.06), 38.0); // glossy black tube
+    } else if (TOOL == 41) { // pump shotgun: recoil + muzzle-up pitch + pump-rack on FIRE
+        let kick = FIRE;
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.34 * kick;
+        let q0 = aim(p - rec, vec3f(0.45, -0.45, 0.75), 0.16);
+        let q = vec3f(rot(q0.xy - vec2f(4.8, 0.0), -0.14 * kick) + vec2f(4.8, 0.0), q0.z); OBJ = q;
+        r = u2(r, cylx(q, 0.0, 4.2, 0.20, 0.02), 4.0); // upper barrel
+        r = u2(r, cylx(q - vec3f(0.0, -0.34, 0.0), 0.3, 4.0, 0.17, 0.02), 4.0); // mag tube
+        let pump_x = 2.0 + 0.62 * sin(clamp(kick, 0.0, 1.0) * 3.1416);
+        r = u2(r, cylx(q - vec3f(0.0, -0.34, 0.0), pump_x, pump_x + 1.35, 0.28, 0.06), 2.0); // wood forend
+        r = u2(r, box3(q - vec3f(4.8, -0.12, 0.0), vec3f(1.15, 0.46, 0.36), 0.10), 4.0); // receiver
+        let st = vec3f(rot(q.xy - vec2f(6.0, -0.25), -0.22), q.z);
+        r = u2(r, box3(st - vec3f(1.0, -0.15, 0.0), vec3f(1.25, 0.45, 0.28), 0.14), 2.0); // wood stock
+    } else if (TOOL == 42) { // nail gun: kickback on each nail
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.22 * PRESS * abs(sin(ANIM * 30.0));
+        let q = aim(p - rec, vec3f(0.3, -0.3, 0.75), 0.15); OBJ = q;
+        r = u2(r, cylx(q, 0.0, 1.3, 0.18, 0.03), 1.0); // nose
+        r = u2(r, box3(q - vec3f(2.4, 0.15, 0.0), vec3f(1.25, 0.56, 0.48), 0.16), 5.0); // orange housing
+        let mag = vec3f(rot(q.xy - vec2f(1.6, -0.5), 0.45), q.z);
+        r = u2(r, box3(mag - vec3f(0.0, -1.1, 0.0), vec3f(0.24, 1.25, 0.16), 0.05), 4.0); // nail strip rail
+        let g = vec3f(rot(q.xy - vec2f(3.2, -0.5), -0.28), q.z);
+        r = u2(r, box3(g - vec3f(0.0, -0.7, 0.0), vec3f(0.28, 0.75, 0.26), 0.12), 11.0);
+    } else if (TOOL == 43) { // lightning wand: vibrates with electric charge
+        let shake = vec3f(sin(ANIM * 70.0), cos(ANIM * 63.0), 0.0) * 0.04 * PRESS;
+        let q = aim(p - shake, vec3f(0.15, -0.15, 0.75), 0.12); OBJ = q;
+        r = u2(r, length(q - vec3f(0.25, 0.0, 0.0)) - 0.44, 43.0); // electric orb
+        r = u2(r, length(vec2f(length(q.yz) - 0.52, q.x - 0.25)) - 0.07, 8.0); // gold ring
+        r = u2(r, cylx(q, 0.65, 5.4, mix(0.14, 0.26, clamp(q.x / 5.4, 0.0, 1.0)), 0.04) * 0.85, 2.0);
+        r = u2(r, cylx(q, 0.65, 1.0, 0.25, 0.04), 8.0);
+    } else if (TOOL == 44) { // firework rocket
+        let q = aim(p, vec3f(0.2, -0.2, 0.8), 0.14); OBJ = q;
+        let cone = mix(0.02, 0.66, clamp(q.x / 1.35, 0.0, 1.0));
+        r = u2(r, cylx(q, 0.0, 1.35, cone, 0.04) * 0.82, 3.0); // red nose cone
+        let stripe = step(0.0, sin(q.x * 8.0));
+        r = u2(r, cylx(q, 1.3, 3.9, 0.52, 0.06), select(15.0, 3.0, stripe > 0.5)); // striped body
+        r = u2(r, cylx(q - vec3f(0.0, -0.58, 0.0), 3.2, 6.2, 0.07, 0.02), 2.0); // wooden stick
+        r = u2(r, length(q - vec3f(4.2, 0.0, 0.0)) - 0.14 - 0.04 * sin(ANIM * 45.0), 17.0); // lit fuse spark
+    } else if (TOOL == 45) { // dynamite bundle
+        let q = p - vec3f(0.0, 0.0, 0.9); OBJ = q;
+        var sticks = 1e3;
+        for (var i = 0; i < 3; i++) {
+            let a = f32(i) * 2.094 + 0.5;
+            sticks = min(sticks, cylx((q - vec3f(0.32 * cos(a), 0.0, 0.32 * sin(a))).yxz, -1.25, 1.25, 0.30, 0.05));
+        }
+        r = u2(r, sticks, 19.0);
+        r = u2(r, cylx(q.yxz, -0.75, -0.55, 0.66, 0.03), 11.0); // black tape
+        r = u2(r, cylx(q.yxz, 0.55, 0.75, 0.66, 0.03), 11.0);
+        r = u2(r, cap3(q, vec3f(0.0, 1.25, 0.0), vec3f(0.25, 1.85, 0.1), 0.05), 13.0);
+        r = u2(r, length(q - vec3f(0.28, 1.90, 0.1)) - 0.14 - 0.04 * sin(ANIM * 55.0), 17.0);
+    } else if (TOOL == 46) { // big red button
+        let q = p - vec3f(0.0, 0.0, 0.75); OBJ = q;
+        let h = q.zxy;
+        r = u2(r, box3(q - vec3f(0.0, 0.0, -0.28), vec3f(1.45, 1.45, 0.32), 0.14), 10.0); // hazard yellow base
+        r = u2(r, cylx(h, -0.05, 0.22, 1.12, 0.06), 4.0); // collar
+        let dip = 0.26 * PRESS;
+        r = u2(r, cylx(h, 0.18 - dip, 0.68 - dip, 0.95, 0.22), select(3.0, 44.0, PRESS > 0.5)); // big red dome
+    } else if (TOOL == 47) { // realistic multi-color chicken & rooster with flapping wings and hopping legs
+        let hop = 0.22 * abs(sin(ANIM * 12.0));
+        let flap = 0.55 * sin(ANIM * 22.0);
+        let peck = 0.14 * sin(ANIM * 12.0);
+        let q = p - vec3f(0.0, -0.1 + hop, 0.9); OBJ = q;
+        // variant from FIRE: 0 = white hen, 0.5 = brown hen, 1.0 = red-brown rooster with grand tail
+        let body_m = select(select(46.0, 37.0, FIRE > 0.3), 26.0, FIRE > 0.75);
+        let tail_m = select(body_m, 32.0, FIRE > 0.75);
+        var b = ell(q - vec3f(0.15, -0.30, 0.0), vec3f(1.02, 0.72, 0.74)); // plump feathered body
+        b = smin(b, cap3(q, vec3f(-0.42, -0.05, 0.0), vec3f(-0.68 - peck, 0.62 - abs(peck) * 0.4, 0.04), 0.36), 0.25); // bobbing neck
+        b = smin(b, ell(q - vec3f(-0.76 - peck, 0.76 - abs(peck) * 0.4, 0.05), vec3f(0.42, 0.38, 0.36)), 0.18); // head
+        // flapping feathered wings on both sides
+        let wg = vec3f(q.x - 0.12, rot(vec2f(q.y + 0.18, abs(q.z) - 0.68), flap));
+        b = smin(b, ell(wg - vec3f(0.15, 0.0, 0.24), vec3f(0.66, 0.38, 0.16)), 0.12);
+        r = u2(r, b * 0.85, body_m);
+        // sweeping arched tail feathers (extra grand on rooster)
+        let ts = select(0.72, 1.18, FIRE > 0.75);
+        let t1 = cap3(q, vec3f(0.95, 0.05, 0.0), vec3f(1.55 * ts, 0.75 * ts, 0.0), 0.24);
+        let t2 = cap3(q, vec3f(1.05, -0.10, 0.0), vec3f(1.70 * ts, 0.38 * ts, 0.0), 0.20);
+        r = u2(r, min(t1, t2), tail_m);
+        // scalloped red comb (taller on rooster) & dangling wattle
+        let ch = select(0.18, 0.32, FIRE > 0.75);
+        let comb = min(
+            min(ell(q - vec3f(-0.82, 1.15 + ch * 0.3, 0.04), vec3f(0.15, ch, 0.08)),
+                ell(q - vec3f(-0.62, 1.12 + ch * 0.2, 0.04), vec3f(0.15, ch * 0.9, 0.08))),
+            ell(q - vec3f(-0.44, 1.02 + ch * 0.1, 0.04), vec3f(0.14, ch * 0.75, 0.08))
+        );
+        r = u2(r, comb, 3.0);
+        r = u2(r, ell(q - vec3f(-1.02, 0.44, 0.06), vec3f(0.13, 0.22, 0.09)), 3.0); // wattle
+        r = u2(r, cap3(q, vec3f(-1.05, 0.74, 0.05), vec3f(-1.42, 0.66, 0.05), 0.11), 5.0); // sharp beak
+        r = u2(r, length(q - vec3f(-0.90, 0.84, 0.36)) - 0.09, 38.0); // glossy eye
+        r = u2(r, length(q - vec3f(-0.93, 0.87, 0.44)) - 0.03, 15.0); // eye glint
+        // two yellow legs + splayed toes
+        let stride = 0.24 * sin(ANIM * 12.0);
+        r = u2(r, cap3(q, vec3f(-0.05, -0.92, 0.26), vec3f(-0.05 + stride, -1.42, 0.26), 0.065), 10.0);
+        r = u2(r, cap3(q, vec3f(0.12, -0.92, -0.26), vec3f(0.12 - stride, -1.42, -0.26), 0.065), 10.0);
+    } else if (TOOL == 48) { // BSOD USB drive: thrusts into the screen
+        let q = aim(p, vec3f(0.15 - 0.35 * PRESS, -0.15 + 0.35 * PRESS, 0.75 - 0.45 * PRESS), 0.12); OBJ = q;
+        r = u2(r, box3(q - vec3f(0.55, 0.0, 0.0), vec3f(0.65, 0.42, 0.16), 0.03), 1.0); // USB-A metal plug
+        r = u2(r, box3(q - vec3f(2.45, 0.0, 0.0), vec3f(1.35, 0.62, 0.28), 0.10), 7.0); // BSOD blue body
+        r = u2(r, box3(q - vec3f(2.6, 0.0, 0.29), vec3f(0.55, 0.22, 0.03), 0.02), 40.0); // glowing status LED
+    } else if (TOOL == 49) { // steamroller: engine chug + spinning roller drum & tires
+        let chug = 0.05 * sin(ANIM * 28.0);
+        let q = p - vec3f(0.0, chug, 0.9); OBJ = q;
+        let dr = q - vec3f(-0.95, -0.35, 0.0);
+        let dr_rot = vec3f(rot(dr.xy, ANIM * 6.0), dr.z);
+        let rib = 0.025 * sin(atan2(dr_rot.y, dr_rot.x) * 10.0);
+        r = u2(r, cylx(dr_rot.zyx, -0.95, 0.95, 0.78 + rib, 0.06) * 0.85, 1.0); // ribbed spinning roller drum
+        r = u2(r, box3(q - vec3f(0.45, -0.05, 0.0), vec3f(1.05, 0.62, 0.72), 0.12), 10.0); // yellow chassis
+        r = u2(r, box3(q - vec3f(0.65, 0.85, 0.0), vec3f(0.65, 0.55, 0.62), 0.08), 10.0); // cab
+        let wh = q - vec3f(1.05, -0.45, 0.0);
+        let wh_rot = vec3f(rot(wh.xy, ANIM * 8.0), wh.z);
+        let tread = 0.03 * sin(atan2(wh_rot.y, wh_rot.x) * 12.0);
+        r = u2(r, cylx(wh_rot.zyx, -0.88, 0.88, 0.55 + tread, 0.08) * 0.85, 11.0); // rear tires
+        r = u2(r, cylx((q - vec3f(-0.15, 0.85, 0.45)).yxz, 0.0, 0.75, 0.10, 0.02), 4.0); // exhaust stack
+    } else if (TOOL == 50) { // Ray Gun (Call of Duty Zombies — faithful retro-futuristic crimson/chrome model)
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.20 * FIRE;
+        let q = aim(p - rec, vec3f(0.45, -0.45, 0.82), 0.14); OBJ = q;
+        // front emitter muzzle + 3 iconic concentric chrome cooling fins with glowing green core
+        r = u2(r, cylx(q, 0.0, 0.22, 0.36, 0.05), 39.0); // glowing neon-green muzzle emitter
+        r = u2(r, cylx(q, 0.15, 2.45, 0.28, 0.04), 1.0); // inner chrome barrel
+        for (var i = 0; i < 3; i++) {
+            let fx = 0.48 + f32(i) * 0.48; let fr = 0.46 + f32(i) * 0.08;
+            r = u2(r, cylx(q, fx, fx + 0.16, fr, 0.05), 1.0); // chrome cooling rings
+            r = u2(r, cylx(q, fx + 0.18, fx + 0.34, fr - 0.14, 0.03), 39.0); // green plasma rings between fins
+        }
+        // iconic crimson-red tubular receiver body (tapered retro raygun hull)
+        let hull_r = 0.54 + 0.14 * smoothstep(2.2, 3.6, q.x) - 0.10 * smoothstep(4.6, 5.4, q.x);
+        r = u2(r, cylx(q, 2.25, 5.45, hull_r, 0.16) * 0.85, 3.0);
+        // chrome side rib stripes along the red receiver
+        r = u2(r, box3(q - vec3f(3.7, 0.0, 0.64), vec3f(1.25, 0.12, 0.08), 0.04), 1.0);
+        r = u2(r, box3(q - vec3f(3.7, 0.0, -0.64), vec3f(1.25, 0.12, 0.08), 0.04), 1.0);
+        // top battery chamber with glowing green energy vents
+        r = u2(r, box3(q - vec3f(3.35, 0.68, 0.0), vec3f(0.85, 0.22, 0.38), 0.08), 1.0);
+        r = u2(r, box3(q - vec3f(3.35, 0.72, 0.0), vec3f(0.65, 0.14, 0.42), 0.04), 39.0);
+        // iconic circular top pressure dial / iron sight ring at rear
+        let dial = q - vec3f(4.65, 0.86, 0.0);
+        r = u2(r, cylx(dial, -0.14, 0.14, 0.38, 0.04), 8.0); // brass bezel
+        r = u2(r, cylx(dial, -0.16, 0.16, 0.28, 0.02), 15.0); // white dial face
+        r = u2(r, length(vec2f(length(q.yz - vec2f(0.95, 0.0)) - 0.26, q.x - 2.35)) - 0.05, 1.0); // front ring sight
+        // rear round red cap & brass stud
+        r = u2(r, length(q - vec3f(5.45, 0.0, 0.0)) - 0.48, 3.0);
+        r = u2(r, cylx(q, 5.8, 6.08, 0.22, 0.05), 8.0);
+        // curved retro ergonomic pistol grip + trigger guard
+        let g = vec3f(rot(q.xy - vec2f(4.75, -0.45), -0.42), q.z);
+        r = u2(r, smin(box3(g - vec3f(0.0, -0.82, 0.0), vec3f(0.34, 0.88, 0.28), 0.16), length(g - vec3f(0.1, -1.65, 0.0)) - 0.34, 0.15), 3.0);
+        r = u2(r, box3(g - vec3f(0.0, -0.82, 0.0), vec3f(0.24, 0.65, 0.32), 0.08), 11.0); // dark grip panels
+        r = u2(r, length(vec2f(length(q.xy - vec2f(4.05, -0.82)) - 0.36, q.z)) - 0.06, 1.0); // trigger guard
+    } else if (TOOL == 51) { // Thundergun (Black Ops Zombies — heavy drum air cannon with 4 glowing bulbs)
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.38 * FIRE;
+        let q0 = aim(p - rec, vec3f(0.35, -0.35, 0.85), 0.14);
+        let q = vec3f(rot(q0.xy - vec2f(4.5, 0.0), -0.12 * FIRE) + vec2f(4.5, 0.0), q0.z); OBJ = q;
+        // massive flared pressure muzzle
+        let flare = 0.72 + 0.22 * smoothstep(1.2, 0.0, q.x);
+        r = u2(r, max(cylx(q, 0.0, 1.35, flare, 0.06), flare - 0.18 - length(q.yz) - step(0.85, q.x)) * 0.85, 4.0);
+        // heavy olive-drab main cylinder drum
+        r = u2(r, cylx(q, 1.25, 4.8, 0.86, 0.14), 36.0);
+        r = u2(r, cylx(q, 1.6, 1.8, 0.92, 0.04), 4.0);
+        r = u2(r, cylx(q, 3.8, 4.0, 0.92, 0.04), 4.0);
+        // 4 iconic glowing orange/red charge bulbs along the side
+        for (var i = 0; i < 4; i++) {
+            r = u2(r, length(q - vec3f(2.05 + f32(i) * 0.45, 0.55, 0.74)) - 0.14, 44.0);
+        }
+        // top carry handle & rear stock
+        r = u2(r, box3(q - vec3f(3.0, 1.18, 0.0), vec3f(1.2, 0.12, 0.18), 0.04), 4.0);
+        r = u2(r, box3(q - vec3f(5.4, -0.1, 0.0), vec3f(0.85, 0.55, 0.42), 0.10), 4.0);
+    } else if (TOOL == 52) { // Monkey Bomb (Black Ops Zombies — cymbal monkey with fez & TNT)
+        let clap = abs(sin(ANIM * (8.0 + 18.0 * PRESS))) * 0.45;
+        let q = p - vec3f(0.0, -0.1, 0.9); OBJ = q;
+        // brown fuzzy head & round ears
+        r = u2(r, length(q - vec3f(0.0, 0.55, 0.05)) - 0.56, 37.0);
+        r = u2(r, length(vec3f(abs(q.x) - 0.58, q.y - 0.58, q.z)) - 0.22, 37.0);
+        r = u2(r, ell(q - vec3f(0.0, 0.42, 0.44), vec3f(0.42, 0.32, 0.24)), 48.0); // tan muzzle
+        r = u2(r, length(vec3f(abs(q.x) - 0.18, q.y - 0.66, q.z - 0.50)) - 0.10, 15.0); // white eyes
+        r = u2(r, length(vec3f(abs(q.x) - 0.18, q.y - 0.66, q.z - 0.59)) - 0.045, 38.0); // pupils
+        // red fez hat
+        r = u2(r, cylx((q - vec3f(0.0, 1.12, 0.05)).yxz, -0.18, 0.24, 0.28, 0.04), 3.0);
+        // red/white vest torso
+        r = u2(r, ell(q - vec3f(0.0, -0.42, 0.0), vec3f(0.56, 0.68, 0.48)), select(3.0, 15.0, abs(q.x) < 0.16));
+        // arms & clapping brass cymbals
+        r = u2(r, cap3(vec3f(abs(q.x), q.y, q.z), vec3f(0.45, -0.25, 0.15), vec3f(0.52 + clap, -0.35, 0.68), 0.14), 37.0);
+        r = u2(r, cylx(vec3f(abs(q.x) - (0.28 + clap), q.y + 0.35, q.z - 0.78), -0.04, 0.04, 0.44, 0.02), 8.0);
+    } else if (TOOL == 53) { // Portal Gun (Aperture Science — glossy white shell, glowing blue/orange core, 3 claws)
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.22 * FIRE;
+        let q = aim(p - rec, vec3f(0.35, -0.35, 0.85), 0.14); OBJ = q;
+        // glowing central plasma tube (alternates blue/orange on press)
+        let core_m = select(40.0, 41.0, fract(ANIM * 0.5 + PRESS * 0.5) > 0.5);
+        r = u2(r, cylx(q, 0.35, 2.8, 0.32, 0.05), core_m);
+        // dark inner mechanical chassis
+        r = u2(r, cylx(q, 0.25, 4.6, 0.42, 0.06), 4.0);
+        // iconic curved glossy white upper & rear Aperture shell with cut-out glowing core window
+        let win = box3(q - vec3f(2.15, 0.22, 0.0), vec3f(0.75, 0.34, 1.2), 0.12);
+        let shell = smin(ell(q - vec3f(3.45, 0.18, 0.0), vec3f(1.65, 0.88, 0.76)), ell(q - vec3f(1.55, 0.48, 0.0), vec3f(1.05, 0.42, 0.52)), 0.35);
+        r = u2(r, max(max(shell, -(cylx(q, 0.2, 2.45, 0.44, 0.02))), -win) * 0.85, 15.0);
+        r = u2(r, cylx(q, 1.35, 2.95, 0.46, 0.06), core_m); // bright glowing blue/orange core visible in window!
+        // 3 articulated front emitter claws around the muzzle (spread on FIRE)
+        let spread = 1.0 + 0.24 * FIRE;
+        for (var i = 0; i < 3; i++) {
+            let a = f32(i) * 2.094 + 0.52;
+            let dir = vec3f(0.0, cos(a), sin(a));
+            let c1 = cap3(q, vec3f(1.15, 0.0, 0.0) + dir * 0.55, vec3f(0.45, 0.0, 0.0) + dir * (0.82 * spread), 0.065);
+            let c2 = cap3(q, vec3f(0.45, 0.0, 0.0) + dir * (0.82 * spread), vec3f(-0.15, 0.0, 0.0) + dir * (0.48 * spread), 0.055);
+            r = u2(r, min(c1, c2), 4.0);
+        }
+        // rear handle loop
+        r = u2(r, box3(q - vec3f(4.6, -0.55, 0.0), vec3f(0.45, 0.65, 0.25), 0.14), 11.0);
+    } else if (TOOL == 54) { // Gravity Gun (Half-Life 2 — glowing orange zero-point core & 3 prongs)
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.26 * FIRE;
+        let q = aim(p - rec, vec3f(0.4, -0.4, 0.85), 0.14); OBJ = q;
+        // glowing orange zero-point energy sphere & tube
+        r = u2(r, length(q - vec3f(1.25, 0.0, 0.0)) - 0.56 - 0.06 * sin(ANIM * 18.0), 41.0);
+        r = u2(r, cylx(q, 1.5, 4.4, 0.54, 0.10), 4.0);
+        r = u2(r, box3(q - vec3f(3.3, 0.35, 0.0), vec3f(1.15, 0.45, 0.58), 0.12), 5.0); // industrial orange accents
+        // 3 heavy articulated steel prongs
+        let spread = 0.82 + 0.16 * PRESS;
+        for (var i = 0; i < 3; i++) {
+            let a = f32(i) * 2.094 + 0.52;
+            let dir = vec3f(0.0, cos(a), sin(a));
+            let p1 = cap3(q, vec3f(1.9, 0.0, 0.0) + dir * 0.56, vec3f(0.85, 0.0, 0.0) + dir * spread, 0.09);
+            let p2 = cap3(q, vec3f(0.85, 0.0, 0.0) + dir * spread, vec3f(-0.15, 0.0, 0.0) + dir * (spread * 0.62), 0.075);
+            r = u2(r, min(p1, p2), 1.0);
+        }
+        r = u2(r, box3(q - vec3f(4.5, -0.65, 0.0), vec3f(0.42, 0.65, 0.28), 0.12), 11.0);
+    } else if (TOOL == 55) { // Tool Gun (Garry's Mod — revolver with glowing blue screen on top)
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.22 * FIRE;
+        let q = aim(p - rec, vec3f(0.5, -0.5, 0.8), 0.15); OBJ = q;
+        r = u2(r, cylx(q, 0.0, 2.8, 0.22, 0.04), 1.0); // revolver barrel
+        r = u2(r, cylx(q - vec3f(0.0, -0.15, 0.0), 2.7, 3.8, 0.46, 0.06), 4.0); // cylinder
+        r = u2(r, box3(q - vec3f(3.6, -0.1, 0.0), vec3f(1.15, 0.42, 0.30), 0.08), 1.0); // frame
+        // iconic blue glowing LCD screen & antenna on top
+        r = u2(r, box3(q - vec3f(3.55, 0.72, 0.0), vec3f(0.68, 0.46, 0.42), 0.08), 4.0);
+        r = u2(r, box3(q - vec3f(3.55, 0.72, 0.40), vec3f(0.52, 0.32, 0.05), 0.02), 40.0);
+        r = u2(r, cap3(q, vec3f(2.9, 1.1, 0.0), vec3f(2.2, 1.65, 0.0), 0.045), 1.0);
+        let g = vec3f(rot(q.xy - vec2f(4.5, -0.5), -0.38), q.z);
+        r = u2(r, box3(g - vec3f(0.0, -0.78, 0.0), vec3f(0.28, 0.82, 0.24), 0.10), 2.0);
+    } else if (TOOL == 56) { // Crowbar (Half-Life — real pivot swing arc + crimson shaft & bare steel claw)
+        let up = 1.0 - PRESS;
+        let piv = vec2f(4.4, -4.4);
+        let q0 = vec3f(rot(p.xy - piv, 0.62 * up) + piv, p.z - 0.55 - up * 0.85);
+        let q = aim(q0, vec3f(0.25, -0.25, 0.10), 0.12); OBJ = q;
+        r = u2(r, cylx(q, 1.1, 5.6, 0.19, 0.04), 3.0); // red shaft
+        // hooked steel claw at tip
+        let hk = vec3f(q.x - 1.1, q.y - 0.62, q.z);
+        let arc = max(length(vec2f(length(hk.xy) - 0.62, hk.z)) - 0.17, hk.x - 0.1);
+        r = u2(r, arc, 1.0);
+        r = u2(r, box3(q - vec3f(5.9, -0.1, 0.0), vec3f(0.55, 0.22, 0.12), 0.04), 1.0); // flat pry end
+    } else if (TOOL == 57) { // Lightsaber: swings & tilts into the screen when slashing
+        let q0 = vec3f(rot(p.xy, -0.36 * PRESS), p.z);
+        let q = aim(q0, vec3f(0.1, -0.1, 0.72 - 0.40 * PRESS), 0.10 + 0.16 * PRESS); OBJ = q;
+        // blazing plasma blade
+        r = u2(r, cylx(q, -0.2, 4.6, 0.16 + 0.02 * sin(ANIM * 35.0), 0.14), 40.0);
+        // chrome emitter shroud & ribbed hilt
+        r = u2(r, cylx(q, 4.5, 4.95, 0.34, 0.05), 1.0);
+        let grip = 0.03 * sin(q.x * 22.0);
+        r = u2(r, cylx(q, 4.9, 7.1, 0.26 + grip, 0.04) * 0.85, select(1.0, 11.0, q.x > 5.75 && q.x < 6.85));
+        r = u2(r, box3(q - vec3f(5.35, 0.30, 0.0), vec3f(0.28, 0.12, 0.16), 0.03), 8.0); // activation box
+        r = u2(r, cylx(q, 7.05, 7.35, 0.30, 0.05), 4.0); // pommel
+    } else if (TOOL == 58) { // Diamond Pickaxe (Minecraft — stepped pixelated wood handle & cyan diamond arc)
+        let up = 1.0 - PRESS;
+        let piv = vec2f(4.2, -4.2);
+        let q0 = vec3f(rot(p.xy - piv, 0.58 * up) + piv, p.z - 0.55 - up * 0.8);
+        let q = aim(q0, vec3f(0.4, -0.4, 0.0), 0.06); OBJ = q;
+        // stepped wooden handle
+        r = u2(r, box3(q - vec3f(3.0, 0.0, 0.0), vec3f(2.6, 0.22, 0.22), 0.02), 2.0);
+        // stepped pixelated diamond curved pick head (symmetric in y)
+        let py = abs(q.y);
+        var head = box3(q - vec3f(0.55, 0.0, 0.0), vec3f(0.32, 0.85, 0.24), 0.02);
+        head = min(head, box3(vec3f(q.x - 0.92, py - 1.15, q.z), vec3f(0.32, 0.42, 0.24), 0.02));
+        head = min(head, box3(vec3f(q.x - 1.38, py - 1.65, q.z), vec3f(0.32, 0.36, 0.24), 0.02));
+        r = u2(r, head, 35.0);
+    } else if (TOOL == 59) { // Infinity Gauntlet (sculpted MCU golden armored bracer, articulated segmented fingers, recessed bezels & 6 glowing Infinity Stones)
+        let q0 = p - vec3f(0.25, -0.20, 0.95);
+        let q1 = vec3f(rot(q0.xy, -0.22 * PRESS), q0.z);
+        let q = vec3f(rot(q1.xz, 0.22), q1.y).xzy; OBJ = q;
+        // flared beveled golden Uru forearm bracer with articulated armor collar ribs
+        let cf_r = mix(0.92, 0.66, smoothstep(-2.45, -1.05, q.y)) + 0.045 * sin(q.y * 14.0) * smoothstep(-2.4, -1.1, q.y);
+        var cuff = cylx((q - vec3f(0.32, 0.0, 0.0)).yxz, -2.45, -1.02, cf_r, 0.12) * 0.80;
+        // angled V-shaped golden wrist armor trim
+        let palm = smin(
+            ell(q - vec3f(0.30, -0.18, 0.0), vec3f(0.92, 0.96, 0.54)),
+            box3(q - vec3f(0.30, 0.36, 0.05), vec3f(0.88, 0.34, 0.44), 0.16),
+            0.22
+        );
+        var g = smin(cuff, palm, 0.18);
+        // 4 articulated two-segment armored fingers curving into a clenched fist
+        let flens = array<f32, 4>(0.82, 0.96, 0.90, 0.72);
+        for (var i = 0; i < 4; i++) {
+            let fx = -0.36 + f32(i) * 0.44;
+            let fl = flens[i];
+            let curl = 0.32 + 0.58 * PRESS;
+            let base = vec3f(fx, 0.62, 0.04);
+            let mid = vec3f(fx, 0.62 + fl * (0.58 - 0.18 * curl), 0.12 + 0.28 * curl);
+            let tip = vec3f(fx, 0.62 + fl * (0.98 - 0.62 * curl), 0.06 + 0.62 * curl);
+            g = smin(g, cap3(q, base, mid, 0.185), 0.06);
+            g = smin(g, cap3(q, mid, tip, 0.165), 0.05);
+            // knuckle armor collar ring
+            g = min(g, length(q - vec3f(fx, 0.56, 0.46)) - 0.20);
+        }
+        // opposing articulated thumb snapping inward on PRESS
+        let t_base = vec3f(-0.56, -0.34, 0.14);
+        let t_mid = vec3f(-1.04 + 0.32 * PRESS, 0.08 + 0.12 * PRESS, 0.36 + 0.16 * PRESS);
+        let t_tip = vec3f(-0.98 + 0.76 * PRESS, 0.52 + 0.14 * PRESS, 0.52 + 0.24 * PRESS);
+        g = smin(g, cap3(q, t_base, t_mid, 0.21), 0.10);
+        g = smin(g, cap3(q, t_mid, t_tip, 0.175), 0.06);
+        // recessed dark-bronze bezels around the Mind Stone & 4 knuckle stones
+        let mind_p = vec3f(0.30, -0.14, 0.50);
+        let bezel = length(vec2f(length((q.xy - mind_p.xy) * vec2f(1.0, 0.82)) - 0.27, q.z - 0.50)) - 0.055;
+        let armor_grooves = abs(sin(q.y * 10.0)) > 0.94 && q.y < -1.05;
+        r = u2(r, g * 0.80, select(8.0, 21.0, armor_grooves));
+        r = u2(r, bezel, 21.0);
+        // 6 glowing Infinity Stones (Mind oval center + Power/Space/Reality/Soul knuckles + Time thumb)
+        r = u2(r, ell(q - vec3f(0.30, -0.14, 0.52), vec3f(0.21, 0.26, 0.12)), 43.0); // Mind (yellow)
+        r = u2(r, ell(q - vec3f(-0.36, 0.56, 0.54), vec3f(0.11, 0.14, 0.09)), 45.0); // Power (purple)
+        r = u2(r, ell(q - vec3f(0.08, 0.60, 0.56), vec3f(0.11, 0.14, 0.09)), 40.0);  // Space (blue)
+        r = u2(r, ell(q - vec3f(0.52, 0.58, 0.56), vec3f(0.11, 0.14, 0.09)), 44.0);  // Reality (red)
+        r = u2(r, ell(q - vec3f(0.96, 0.52, 0.52), vec3f(0.11, 0.14, 0.09)), 41.0);  // Soul (orange)
+        r = u2(r, ell(q - vec3f(-0.82 + 0.24 * PRESS, -0.06 + 0.10 * PRESS, 0.42 + 0.12 * PRESS), vec3f(0.12, 0.15, 0.10)), 39.0); // Time (green)
+    } else if (TOOL == 60) { // Poké Ball (glossy red top, white bottom, black equator band, raised glowing button)
+        let wob = 0.28 * sin(ANIM * 12.0) * PRESS;
+        let q0 = p - vec3f(0.0, 0.0, 1.05);
+        let q = vec3f(rot(q0.xy, wob), q0.z); OBJ = q;
+        let sph = length(q) - 1.05;
+        let band = abs(q.y) < 0.12;
+        let m_ball = select(select(15.0, 3.0, q.y > 0.0), 38.0, band);
+        r = u2(r, sph, m_ball);
+        // black button ring + white/glowing center button
+        r = u2(r, cylx(q.zxy, 0.85, 1.12, 0.34, 0.04), 38.0);
+        r = u2(r, cylx(q.zxy, 0.92, 1.18, 0.22, 0.04), select(15.0, 44.0, PRESS > 0.5));
+    } else if (TOOL == 61) { // Pikachu (faithful yellow body, black-tipped ears, red electric cheeks, lightning tail!)
+        let hop = 0.10 * abs(sin(ANIM * 14.0));
+        let q = p - vec3f(0.0, -0.15 + hop, 0.95); OBJ = q;
+        let sx = vec3f(abs(q.x), q.y, q.z);
+        // chubby pear-shaped torso + round head
+        var body = ell(q - vec3f(0.0, -0.45, -0.05), vec3f(0.74, 0.82, 0.68));
+        body = smin(body, ell(q - vec3f(0.0, 0.55, 0.06), vec3f(0.68, 0.60, 0.62)), 0.26);
+        // cute stubby arms & feet
+        body = smin(body, cap3(sx, vec3f(0.45, -0.20, 0.32), vec3f(0.72, -0.35, 0.56), 0.16), 0.12);
+        body = smin(body, ell(sx - vec3f(0.36, -1.18, 0.22), vec3f(0.20, 0.14, 0.30)), 0.08);
+        // iconic long pointed ears angled outward
+        let ear_a = vec3f(0.36, 0.98, 0.02); let ear_b = vec3f(0.95, 1.88, -0.08);
+        let pa = sx - ear_a; let ba = ear_b - ear_a;
+        let eh = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+        let ear = length(pa - ba * eh) - mix(0.20, 0.04, eh * eh);
+        body = smin(body, ear, 0.10);
+        let black_tip = eh > 0.68 && ear < 0.08;
+        // brown stripes on back
+        let back_stripe = q.z < -0.52 && (abs(q.y + 0.25) < 0.10 || abs(q.y + 0.62) < 0.10);
+        let bmat = select(select(31.0, 38.0, black_tip), 37.0, back_stripe);
+        r = u2(r, body * 0.85, bmat);
+        // iconic lightning-bolt zig-zag tail!
+        let t1 = box3(vec3f(rot(q.xy - vec2f(0.75, -0.78), 0.55), q.z + 0.42), vec3f(0.34, 0.10, 0.06), 0.02);
+        let t2 = box3(vec3f(rot(q.xy - vec2f(1.05, -0.50), -0.45), q.z + 0.42), vec3f(0.32, 0.12, 0.06), 0.02);
+        let t3 = box3(vec3f(rot(q.xy - vec2f(1.38, -0.15), 0.52), q.z + 0.42), vec3f(0.46, 0.20, 0.06), 0.02);
+        r = u2(r, t1, 37.0); // brown tail base
+        r = u2(r, min(t2, t3), 31.0); // yellow lightning bolt
+        // bright red circular cheeks (glow electric only when actively firing!)
+        let cheek_m = select(3.0, 43.0, FIRE > 0.2);
+        r = u2(r, length(sx - vec3f(0.46, 0.34, 0.52)) - 0.17, cheek_m);
+        // glossy black eyes with white shine dots + tiny black nose + cute W-smile
+        r = u2(r, length(sx - vec3f(0.28, 0.64, 0.58)) - 0.125, 38.0);
+        r = u2(r, length(sx - vec3f(0.24, 0.68, 0.69)) - 0.042, 15.0);
+        r = u2(r, length(q - vec3f(0.0, 0.50, 0.66)) - 0.045, 38.0);
+        r = u2(r, cap3(sx, vec3f(0.0, 0.36, 0.63), vec3f(0.14, 0.32, 0.61), 0.025), 38.0);
+    } else if (TOOL == 62) { // Green Shell (Mario Kart — 3/4 tilted domed emerald shell with raised hex scutes, white rim & ribbed tan belly)
+        let q0 = p - vec3f(0.0, 0.05, 0.95);
+        let q1 = vec3f(q0.x, rot(q0.yz, 0.62)); // 3/4 hero tilt showing dome + rim + underside
+        let q = vec3f(rot(q1.xy, ANIM * (1.2 + 12.0 * PRESS)), q1.z); OBJ = q;
+        let dome = max(ell(q - vec3f(0.0, 0.0, 0.08), vec3f(1.16, 1.16, 0.96)), -q.z - 0.06);
+        // sculpted hexagonal scute plates with dark recessed grooves
+        let hex_u = abs(fract(q.x * 1.45 + 0.5) - 0.5);
+        let hex_v = abs(fract(q.y * 1.25 + 0.5 * floor(q.x * 1.45 + 0.5)) - 0.5);
+        let seam = smoothstep(0.04, 0.13, min(0.5 - hex_u, 0.5 - hex_v));
+        let scute = dome - 0.045 * seam;
+        r = u2(r, scute * 0.80, select(6.0, 32.0, seam > 0.35));
+        // thick glossy white lower rim lip
+        r = u2(r, length(vec2f(length(q.xy) - 1.12, q.z + 0.08)) - 0.18, 15.0);
+        // tan ribbed underbelly plastron
+        let belly = ell(q - vec3f(0.0, 0.0, -0.22), vec3f(0.98, 0.98, 0.34));
+        r = u2(r, max(belly, q.z + 0.04) * 0.85, 48.0);
+    } else if (TOOL == 63) { // Boomerang (Zelda — curved cerulean & gold winged boomerang with ruby jewel)
+        let q0 = p - vec3f(0.0, 0.0, 0.85);
+        let q = vec3f(rot(q0.xy, ANIM * (2.0 + 16.0 * PRESS)), q0.z); OBJ = q;
+        let w1 = box3(vec3f(rot(q.xy - vec2f(-0.75, 0.45), -0.52), q.z), vec3f(0.95, 0.24, 0.09), 0.07);
+        let w2 = box3(vec3f(rot(q.xy - vec2f(0.75, 0.45), 0.52), q.z), vec3f(0.95, 0.24, 0.09), 0.07);
+        let wing = smin(w1, w2, 0.18);
+        r = u2(r, wing, select(34.0, 8.0, abs(q.x) < 0.35 || abs(q.x) > 1.25));
+        r = u2(r, length(q - vec3f(0.0, 0.05, 0.12)) - 0.18, 19.0); // red ruby gem
+    } else if (TOOL == 64) { // Arm Cannon (Metroid — faithful Samus flared emerald forearm housing, dark cuff, cyan vents & charge core)
+        let vib = vec3f(sin(ANIM * 65.0), cos(ANIM * 58.0), 0.0) * 0.03 * PRESS;
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.28 * FIRE;
+        let q = aim(p - rec - vib, vec3f(0.35, -0.35, 0.88), 0.14); OBJ = q;
+        // pulsing cyan charged beam core inside hollow barrel
+        r = u2(r, length(q - vec3f(0.18, 0.0, 0.0)) - (0.30 + 0.28 * PRESS), 40.0);
+        // flared dark-gunmetal muzzle ring with open bore
+        let m_bore = max(cylx(q, 0.0, 0.72, 0.58 + 0.10 * smoothstep(0.55, 0.0, q.x), 0.06), 0.38 - length(q.yz) - step(0.65, q.x));
+        r = u2(r, m_bore * 0.85, 4.0);
+        // sculpted metallic emerald Samus forearm barrel (bulges at mid-body, tapers at wrist)
+        let prof = 0.56 + 0.30 * sin(clamp((q.x - 0.5) / 3.6, 0.0, 1.0) * 3.1416);
+        let ridge = 0.045 * smoothstep(0.65, 0.95, cos(atan2(q.z, q.y) * 4.0));
+        r = u2(r, cylx(q, 0.65, 4.15, prof + ridge, 0.14) * 0.78, 32.0);
+        // gold structural collar bands
+        r = u2(r, cylx(q, 0.68, 0.92, 0.66, 0.04), 8.0);
+        r = u2(r, cylx(q, 3.85, 4.18, 0.68, 0.04), 8.0);
+        // dark gunmetal mechanical rear wrist cuff
+        r = u2(r, cylx(q, 4.10, 5.25, 0.62, 0.10), 4.0);
+        // twin angled glowing cyan visor/heat vents on upper & side housing
+        let sz = vec3f(q.x, q.y, abs(q.z));
+        r = u2(r, box3(q - vec3f(2.25, 0.84, 0.0), vec3f(0.95, 0.12, 0.30), 0.04), 40.0);
+        r = u2(r, box3(sz - vec3f(2.25, 0.18, 0.82), vec3f(0.82, 0.16, 0.08), 0.04), 40.0);
+        // raised dark armor fin on top rear
+        r = u2(r, box3(q - vec3f(3.35, 0.82, 0.0), vec3f(0.55, 0.24, 0.16), 0.05), 4.0);
+    } else if (TOOL == 65) { // Kirby (glossy pink puffball, big oval eyes with highlights, rosy cheeks, red shoes)
+        let puff = 1.0 + 0.12 * PRESS;
+        let q = p - vec3f(0.0, 0.0, 0.95); OBJ = q;
+        let sx = vec3f(abs(q.x), q.y, q.z);
+        var b = length(q) - 0.96 * puff;
+        b = smin(b, ell(sx - vec3f(0.92 * puff, 0.12, 0.10), vec3f(0.34, 0.28, 0.28)), 0.18); // stubby arms
+        r = u2(r, b * 0.88, 33.0);
+        // big red oval shoes
+        r = u2(r, ell(sx - vec3f(0.46, -0.92, 0.22), vec3f(0.36, 0.24, 0.48)), 3.0);
+        // big oval eyes + white shine + rosy cheeks
+        r = u2(r, ell(sx - vec3f(0.24, 0.20, 0.88 * puff), vec3f(0.12, 0.26, 0.10)), 38.0);
+        r = u2(r, ell(sx - vec3f(0.24, 0.30, 0.96 * puff), vec3f(0.06, 0.09, 0.04)), 15.0);
+        r = u2(r, ell(sx - vec3f(0.50, -0.02, 0.82 * puff), vec3f(0.16, 0.09, 0.06)), 19.0);
+        // carved sucking mouth when pressed, or cute happy pink smile at rest
+        if (PRESS > 0.2) {
+            let m_cav = length(q - vec3f(0.0, -0.18, 0.96 * puff)) - 0.30 * PRESS;
+            r.x = max(r.x, -m_cav);
+            if (m_cav < 0.06) { r.y = 19.0; }
+        } else {
+            r = u2(r, ell(q - vec3f(0.0, -0.10, 0.92), vec3f(0.14, 0.10, 0.06)), 19.0);
+        }
+    } else if (TOOL == 66) { // Sackboy (LittleBigPlanet — knitted burlap doll with stitched smile, sewn ears, forehead seam, waving arms)
+        let bob = 0.07 * sin(ANIM * 6.0);
+        let sq = 1.0 + 0.08 * PRESS;
+        let q0 = p - vec3f(0.0, -0.08 + bob, 0.92);
+        let q = vec3f(q0.x * sq, q0.y / sq, q0.z); OBJ = q;
+        let sx = vec3f(abs(q.x), q.y, q.z);
+        var b = ell(q - vec3f(0.0, 0.52, 0.05), vec3f(0.76, 0.68, 0.66)); // oversized round head
+        b = smin(b, ell(sx - vec3f(0.74, 0.56, 0.02), vec3f(0.18, 0.24, 0.14)), 0.08); // cute sewn ears
+        b = smin(b, ell(q - vec3f(0.0, -0.52, 0.0), vec3f(0.56, 0.62, 0.48)), 0.22); // torso
+        let wave = 0.24 * sin(ANIM * (4.0 + 14.0 * PRESS)) + 0.35 * PRESS;
+        b = smin(b, cap3(sx, vec3f(0.45, -0.28, 0.05), vec3f(0.95, -0.52 + wave, 0.26), 0.17), 0.12); // waving arms
+        b = smin(b, cap3(sx, vec3f(0.26, -0.95, 0.0), vec3f(0.32, -1.42, 0.12), 0.18), 0.10); // legs
+        // carved cheerful dark stitched smile + center forehead seam (no red lipstick border)
+        let smile_y = 0.24 + 0.34 * q.x * q.x;
+        let mouth = box3(vec3f(q.x, q.y - smile_y, q.z - 0.64), vec3f(0.28, 0.065, 0.20), 0.04);
+        b = max(b, -mouth);
+        let inside_mouth = mouth < 0.008 && q.z > 0.45 && q.z < 0.64;
+        r = u2(r, b * 0.82, select(13.0, 38.0, inside_mouth));
+        if (abs(q.x) < 0.032 && q.y > 0.74 && q.z > 0.25 && abs(b) < 0.06) { r.y = 37.0; } // forehead stitch seam
+        // shiny black button eyes with white highlights
+        r = u2(r, cylx((sx - vec3f(0.29, 0.58, 0.64)).zxy, -0.06, 0.10, 0.15, 0.03), 38.0);
+        r = u2(r, length(sx - vec3f(0.24, 0.63, 0.75)) - 0.035, 15.0);
+        // silver zipper & pull down front of torso
+        r = u2(r, box3(q - vec3f(0.0, -0.48, 0.46), vec3f(0.06, 0.46, 0.06), 0.02), 1.0);
+        r = u2(r, box3(q - vec3f(0.0, -0.10, 0.54), vec3f(0.10, 0.16, 0.04), 0.02), 1.0);
+    } else if (TOOL == 67) { // Blades of Chaos (God of War — wide jagged notched curved cleaver, barb hook, glowing runes, horned bronze skull guard)
+        let q0 = vec3f(rot(p.xy, -0.42 * PRESS), p.z);
+        let q = aim(q0, vec3f(0.2, -0.2, 0.75 - 0.42 * PRESS), 0.10 + 0.16 * PRESS); OBJ = q;
+        let curve = 0.095 * (q.x - 1.6) * (q.x - 1.6) - 0.22;
+        let yrel = q.y - curve;
+        // broad brutal cleaver blade that flares wide toward the hooked tip
+        let w = 0.22 + 0.62 * smoothstep(3.5, 0.65, q.x) * smoothstep(0.0, 0.55, q.x);
+        var bl = box3(vec3f(q.x - 1.85, yrel, q.z), vec3f(1.88, w, 0.09), 0.035) * 0.72;
+        // vicious upper spine barb notches & cutout near tip
+        let n1 = length(vec2f(q.x - 1.35, yrel - w - 0.05)) - 0.22;
+        let n2 = length(vec2f(q.x - 2.25, yrel - w - 0.05)) - 0.20;
+        let n3 = length(vec2f(q.x - 0.35, yrel + w * 0.55)) - 0.38;
+        bl = max(bl, -min(min(n1, n2), n3));
+        // glowing molten runic etchings along the fuller + silver sharpened lower edge
+        let rune = abs(yrel) < 0.24 && q.x > 0.65 && q.x < 3.15 && sin(q.x * 9.0 + sin(yrel * 12.0)) > 0.72;
+        let edge = yrel < -w * 0.62;
+        r = u2(r, bl, select(select(21.0, 1.0, edge), 41.0, rune));
+        // ornate horned bronze skull crossguard
+        let gd = q - vec3f(3.75, 0.18, 0.0);
+        let skull = smin(box3(gd, vec3f(0.32, 0.68, 0.24), 0.08), cap3(vec3f(gd.x, abs(gd.y), gd.z), vec3f(0.0, 0.55, 0.0), vec3f(-0.45, 1.08, 0.0), 0.10), 0.08);
+        r = u2(r, skull * 0.85, 8.0);
+        // chain-wrapped dark hilt + bronze pommel ring
+        let wrap = 0.035 * sin(q.x * 16.0);
+        r = u2(r, cylx(q - vec3f(0.0, 0.18, 0.0), 4.05, 5.55, 0.20 + wrap, 0.05) * 0.85, 11.0);
+        r = u2(r, length(vec2f(length((q - vec3f(5.78, 0.18, 0.0)).xy) - 0.24, q.z)) - 0.07, 8.0);
+    } else if (TOOL == 68) { // Keyblade (Kingdom Hearts — thick silver shaft, 3-prong crown teeth, hollow golden D-guard, blue grip, Mickey charm)
+        let q0 = vec3f(rot(p.xy, -0.35 * PRESS), p.z);
+        let q = aim(q0, vec3f(0.2, -0.2, 0.75 - 0.35 * PRESS), 0.10); OBJ = q;
+        // thick silver key shaft + chamfered collar ring
+        r = u2(r, cylx(q, 0.05, 4.35, 0.20, 0.04), 1.0);
+        r = u2(r, cylx(q, 4.15, 4.42, 0.34, 0.05), 1.0);
+        // iconic 3-prong crown key teeth with genuine cut-outs
+        var teeth = box3(q - vec3f(0.82, -0.66, 0.0), vec3f(0.76, 0.56, 0.10), 0.03);
+        teeth = max(teeth, -box3(q - vec3f(0.56, -0.78, 0.0), vec3f(0.14, 0.42, 0.20), 0.01));
+        teeth = max(teeth, -box3(q - vec3f(1.08, -0.78, 0.0), vec3f(0.14, 0.42, 0.20), 0.01));
+        teeth = max(teeth, -box3(q - vec3f(0.82, -0.52, 0.0), vec3f(0.42, 0.18, 0.20), 0.01));
+        r = u2(r, teeth, 1.0);
+        // hollow golden rectangular D-guard frame around the blue grip!
+        let guard_outer = box3(q - vec3f(5.25, 0.0, 0.0), vec3f(0.95, 0.96, 0.16), 0.10);
+        let guard_hole = box3(q - vec3f(5.25, 0.0, 0.0), vec3f(0.62, 0.62, 0.30), 0.06);
+        r = u2(r, max(guard_outer, -guard_hole), 8.0);
+        // ribbed royal-blue handle grip inside the hollow D-guard
+        r = u2(r, cylx(q, 4.48, 5.95, 0.21, 0.05), 34.0);
+        // silver chain + iconic 3-circle charm dangling at pommel
+        r = u2(r, cylx(q, 6.20, 6.55, 0.07, 0.02), 1.0);
+        let ch = q - vec3f(6.82, 0.0, 0.0);
+        let charm = min(length(ch) - 0.22, length(vec3f(ch.x - 0.18, abs(ch.y) - 0.22, ch.z)) - 0.13);
+        r = u2(r, charm, 1.0);
+    } else if (TOOL == 69) { // TNT Crate (Crash Bandicoot — bright crimson slatted crate, wood corner posts, sculpted T-N-T front!)
+        let shake = vec3f(sin(ANIM * 40.0), cos(ANIM * 45.0), 0.0) * 0.06 * PRESS;
+        let q0 = p - vec3f(0.0, 0.0, 0.95) - shake;
+        let q1 = vec3f(rot(q0.xz, 0.28), q0.y);
+        let q = vec3f(q1.x, q1.z, q1.y); OBJ = q;
+        // slatted red crate body with plank grooves
+        let plank = 0.018 * abs(sin(q.y * 12.0));
+        let body = box3(q, vec3f(1.02, 1.02, 1.02), 0.05) + plank;
+        // thin wooden corner frame edges (only outermost 0.14 border so red dominates!)
+        let ax = abs(q.x); let ay = abs(q.y); let az = abs(q.z);
+        let edge_xy = (ax > 0.88 && ay > 0.88) || (ax > 0.88 && az > 0.88) || (ay > 0.88 && az > 0.88);
+        let frame_bar = (ax > 0.88 || ay > 0.88) && az > 0.88;
+        r = u2(r, body * 0.85, select(3.0, 2.0, edge_xy || frame_bar));
+        // dark iron corner brackets
+        let corner_iron = ax > 0.82 && ay > 0.82 && az > 0.82;
+        if (corner_iron) { r.y = 4.0; }
+        // sculpted crisp white "T N T" letters embossed on the front face (z > 0.98)
+        let fz = q.z - 1.04;
+        let t_left = min(box3(vec3f(q.x + 0.56, q.y - 0.22, fz), vec3f(0.20, 0.06, 0.05), 0.01),
+                         box3(vec3f(q.x + 0.56, q.y, fz), vec3f(0.06, 0.26, 0.05), 0.01));
+        let n_mid = min(min(box3(vec3f(q.x + 0.14, q.y, fz), vec3f(0.055, 0.26, 0.05), 0.01),
+                            box3(vec3f(q.x - 0.14, q.y, fz), vec3f(0.055, 0.26, 0.05), 0.01)),
+                        cap3(vec3f(q.x, q.y, fz), vec3f(-0.14, 0.22, 0.0), vec3f(0.14, -0.22, 0.0), 0.055));
+        let t_right = min(box3(vec3f(q.x - 0.56, q.y - 0.22, fz), vec3f(0.20, 0.06, 0.05), 0.01),
+                          box3(vec3f(q.x - 0.56, q.y, fz), vec3f(0.06, 0.26, 0.05), 0.01));
+        r = u2(r, min(min(t_left, n_mid), t_right), 15.0);
+    } else if (TOOL == 70) { // Energy Sword (Halo — razor-sharp twin curved plasma crescents + Covenant emitter hilt)
+        let q0 = vec3f(rot(p.xy, -0.36 * PRESS), p.z);
+        let q = aim(q0, vec3f(0.15 - 0.30 * PRESS, -0.15 + 0.30 * PRESS, 0.75 - 0.40 * PRESS), 0.10 + 0.14 * PRESS); OBJ = q;
+        let sy = vec3f(q.x, abs(q.y), q.z);
+        // twin swept curved plasma blades tapering to needle points
+        let t = clamp(sy.x / 4.4, 0.0, 1.0);
+        let arch = 0.68 * sin(t * 2.85) + 0.18 * (1.0 - t);
+        let b_w = 0.22 * smoothstep(0.0, 0.65, sy.x) * smoothstep(4.5, 3.3, sy.x);
+        let blade = box3(vec3f(sy.x - 2.2, sy.y - arch, sy.z), vec3f(2.25, b_w + 0.04, 0.045), 0.025) * 0.76;
+        let core = abs(sy.y - arch) < b_w * 0.42;
+        r = u2(r, blade, select(40.0, 15.0, core && sy.x > 0.6 && sy.x < 3.8));
+        // Covenant gunmetal dual-emitter hilt with purple accents
+        r = u2(r, box3(q - vec3f(4.25, 0.0, 0.0), vec3f(0.32, 0.88, 0.26), 0.09), 4.0);
+        r = u2(r, box3(sy - vec3f(3.85, 0.62, 0.0), vec3f(0.45, 0.18, 0.22), 0.06), 9.0);
+    } else if (TOOL == 71) { // Needler (Halo — twin-forked Covenant curved carapace, open magenta cavity, 12 sharp crystal needles)
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.18 * PRESS * abs(sin(ANIM * 40.0));
+        let q = aim(p - rec, vec3f(0.38, -0.38, 0.85), 0.15); OBJ = q;
+        let sz = vec3f(q.x, q.y, abs(q.z));
+        // sleek curved Covenant violet upper & lower forked carapace with open middle barrel gap
+        let upper = ell(q - vec3f(2.35, 0.35, 0.0), vec3f(2.15, 0.56, 0.58));
+        let lower = ell(q - vec3f(1.85, -0.32, 0.0), vec3f(1.65, 0.34, 0.42));
+        let cavity = box3(q - vec3f(2.05, 0.42, 0.0), vec3f(1.35, 0.38, 0.24), 0.08);
+        let hull = max(smin(upper, lower, 0.22), -cavity);
+        r = u2(r, hull * 0.80, 9.0);
+        // glowing pink plasma energy core inside the forked cavity
+        r = u2(r, cylx(q - vec3f(0.0, 0.18, 0.0), 0.65, 3.15, 0.22, 0.05), 42.0);
+        // twin silver muzzle fork tips
+        r = u2(r, cap3(q, vec3f(0.75, 0.38, 0.0), vec3f(0.05, 0.22, 0.0), 0.11), 4.0);
+        r = u2(r, cap3(q, vec3f(0.75, -0.26, 0.0), vec3f(0.15, -0.18, 0.0), 0.10), 4.0);
+        // 12 sharp tapered crystalline neon-pink needles bristling in two swept-back rows!
+        for (var i = 0; i < 6; i++) {
+            let fi = f32(i);
+            let nx = 1.05 + fi * 0.38;
+            let pa = sz - vec3f(nx, 0.42, 0.16);
+            let ba = vec3f(0.28, 1.05 + 0.14 * sin(fi * 0.9), 0.26);
+            let h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+            let ndl = length(pa - ba * h) - mix(0.075, 0.015, h);
+            r = u2(r, ndl * 0.85, 42.0);
+        }
+        // ergonomic Covenant curved pistol grip (solidly attached to lower carapace)
+        let g = vec3f(rot(q.xy - vec2f(3.25, -0.32), -0.38), q.z);
+        r = u2(r, box3(g - vec3f(0.0, -0.68, 0.0), vec3f(0.28, 0.84, 0.26), 0.12), 4.0);
+    } else if (TOOL == 72) { // Creeper (Minecraft — iconic blocky green head & body with recessed dark face)
+        let swell = 1.0 + 0.16 * PRESS * abs(sin(ANIM * 20.0));
+        let q = (p - vec3f(0.0, 0.0, 0.95)) / swell; OBJ = q;
+        var b = box3(q - vec3f(0.0, 0.58, 0.0), vec3f(0.68, 0.68, 0.68), 0.03); // cube head
+        b = min(b, box3(q - vec3f(0.0, -0.58, 0.0), vec3f(0.45, 0.58, 0.38), 0.03)); // torso
+        b = min(b, box3(vec3f(abs(q.x) - 0.32, q.y + 1.25, abs(q.z) - 0.30), vec3f(0.22, 0.24, 0.22), 0.02)); // 4 blocky feet
+        // iconic Creeper face (recessed dark squares on z > 0.62)
+        let sx = abs(q.x);
+        let eye = sx > 0.14 && sx < 0.48 && q.y > 0.56 && q.y < 0.88;
+        let mouth = (sx < 0.18 && q.y > 0.24 && q.y < 0.58) || (sx < 0.34 && q.y > 0.10 && q.y < 0.38 && !(sx < 0.14 && q.y < 0.24));
+        let face = q.z > 0.63 && (eye || mouth);
+        let cmat = select(select(32.0, 38.0, face), 46.0, PRESS > 0.5 && sin(ANIM * 35.0) > 0.3);
+        r = u2(r, b * swell, cmat);
+    } else if (TOOL == 73) { // BFG 9000 (DOOM — chunky bullpup cannon: wide gunmetal shroud, recessed emerald plasma sphere + containment ribs, flared muzzle)
+        let rec = vec3f(0.707, -0.707, 0.0) * 0.38 * FIRE;
+        let q0 = aim(p - rec, vec3f(0.30, -0.30, 0.92), 0.14);
+        let q = vec3f(rot(q0.xy - vec2f(4.2, 0.0), -0.10 * FIRE) + vec2f(4.2, 0.0), q0.z); OBJ = q;
+        let sz = vec3f(q.x, q.y, abs(q.z));
+        // wide flared twin-jaw cannon muzzle with hollow emitter bore
+        let m_outer = box3(q - vec3f(0.65, 0.0, 0.0), vec3f(0.72, 0.82, 0.88), 0.14);
+        let m_bore = cylx(q, -0.2, 1.35, 0.50, 0.04);
+        r = u2(r, max(m_outer, -m_bore) * 0.85, 4.0);
+        // brushed steel top & bottom accelerator rails flanking the barrel
+        r = u2(r, box3(vec3f(q.x - 1.15, abs(q.y) - 0.78, q.z), vec3f(1.15, 0.18, 0.56), 0.06), 1.0);
+        // massive chunky bullpup main armor shroud with carved-out central plasma bay
+        let shroud = box3(q - vec3f(3.05, 0.06, 0.0), vec3f(1.95, 1.04, 0.98), 0.22);
+        let bay = box3(q - vec3f(2.45, 0.18, 0.0), vec3f(0.92, 0.72, 1.25), 0.12);
+        r = u2(r, max(shroud, -bay) * 0.85, 4.0);
+        // recessed giant pulsing emerald BFG plasma sphere + glowing barrel core!
+        let pulse = 0.06 * sin(ANIM * 20.0) + 0.10 * FIRE;
+        r = u2(r, length(q - vec3f(2.45, 0.14, 0.0)) - (0.68 + pulse), 39.0);
+        r = u2(r, cylx(q, 0.15, 2.25, 0.34 + 0.05 * FIRE, 0.06), 39.0);
+        // 3 dark armored containment ribs arching over the glowing plasma orb
+        for (var i = 0; i < 3; i++) {
+            let rx = 1.98 + f32(i) * 0.46;
+            r = u2(r, box3(q - vec3f(rx, 0.18, 0.0), vec3f(0.08, 0.92, 0.96), 0.03), 1.0);
+        }
+        // twin angled cooling vents on rear hull + top carry handle + bullpup grip
+        r = u2(r, box3(sz - vec3f(4.05, 0.28, 0.96), vec3f(0.62, 0.36, 0.10), 0.05), 1.0);
+        r = u2(r, box3(q - vec3f(3.75, 1.24, 0.0), vec3f(0.95, 0.14, 0.26), 0.05), 4.0);
+        r = u2(r, box3(q - vec3f(4.55, -0.92, 0.0), vec3f(0.42, 0.62, 0.30), 0.10), 11.0);
+    } else if (TOOL == 74) { // C4 Bomb (Counter-Strike — bevelled olive explosive brick, straps, keypad, backlit LCD, colored wires, blinking LED)
+        let q = p - vec3f(0.0, 0.0, 0.78); OBJ = q;
+        r = u2(r, box3(q, vec3f(1.28, 0.86, 0.38), 0.09), 36.0); // C4 brick
+        r = u2(r, box3(q - vec3f(-0.48, 0.0, 0.0), vec3f(0.14, 0.90, 0.41), 0.02), 11.0); // black straps
+        r = u2(r, box3(q - vec3f(0.48, 0.0, 0.0), vec3f(0.14, 0.90, 0.41), 0.02), 11.0);
+        r = u2(r, box3(q - vec3f(0.0, 0.24, 0.40), vec3f(0.48, 0.22, 0.05), 0.02), 39.0); // backlit green LCD
+        r = u2(r, box3(q - vec3f(0.0, -0.26, 0.40), vec3f(0.44, 0.26, 0.04), 0.02), 4.0); // keypad
+        // colored detonator wires arching over top
+        r = u2(r, cap3(q, vec3f(-0.22, 0.44, 0.36), vec3f(-0.78, 0.88, 0.22), 0.045), 3.0); // red wire
+        r = u2(r, cap3(q, vec3f(0.18, 0.44, 0.36), vec3f(0.76, 0.86, 0.22), 0.045), 10.0); // yellow wire
+        let blink = sin(ANIM * (8.0 + 30.0 * PRESS)) > 0.0;
+        r = u2(r, length(q - vec3f(0.82, 0.46, 0.42)) - 0.11, select(4.0, 44.0, blink)); // blinking red LED
+    } else if (TOOL == 75) { // Holy Hand Grenade (Worms — levitation bob, Y-spin, armed countdown tremble & glowing cross)
+        let bob = 0.10 * sin(ANIM * 4.5);
+        let treb = vec3f(sin(ANIM * 55.0), cos(ANIM * 48.0), 0.0) * 0.045 * PRESS;
+        let q0 = p - vec3f(0.0, -0.15 + bob, 0.95) - treb;
+        let xz = rot(q0.xz, ANIM * (0.9 + 5.0 * PRESS));
+        let q = vec3f(xz.x, q0.y, xz.y); OBJ = q;
+        r = u2(r, length(q) - 0.92, 8.0); // golden orb
+        r = u2(r, length(vec2f(length(q.xz) - 0.92, q.y)) - 0.09, 19.0); // crimson jeweled equator
+        r = u2(r, length(vec2f(length(q.yz) - 0.92, q.x)) - 0.06, 8.0); // meridian gold band
+        // ornate golden cross on top (glows heavenly yellow when armed)
+        let cross_m = select(8.0, 43.0, PRESS > 0.5);
+        r = u2(r, box3(q - vec3f(0.0, 1.32, 0.0), vec3f(0.14, 0.54, 0.12), 0.03), cross_m);
+        r = u2(r, box3(q - vec3f(0.0, 1.44, 0.0), vec3f(0.46, 0.14, 0.12), 0.03), cross_m);
+    } else if (TOOL == 76) { // Super Sheep (Worms — fluffy white wool sheep, black head & floppy ears, hooves, billowing red superhero cape)
+        let bob = 0.12 * sin(ANIM * 10.0);
+        let q = p - vec3f(0.0, bob, 0.9); OBJ = q;
+        // fluffy cloud wool body
+        var wool = ell(q - vec3f(0.1, -0.1, 0.0), vec3f(0.95, 0.72, 0.72));
+        wool = smin(wool, length(q - vec3f(-0.35, 0.32, 0.22)) - 0.48, 0.18);
+        wool = smin(wool, length(q - vec3f(0.52, 0.28, -0.15)) - 0.48, 0.18);
+        wool = smin(wool, length(q - vec3f(0.35, -0.42, 0.28)) - 0.42, 0.18);
+        r = u2(r, wool * 0.85, 46.0);
+        // black sheep face, floppy ear, expressive eye + pupil
+        r = u2(r, ell(q - vec3f(-0.85, 0.22, 0.22), vec3f(0.42, 0.36, 0.36)), 38.0);
+        r = u2(r, ell(q - vec3f(-0.68, 0.02, 0.54), vec3f(0.14, 0.24, 0.09)), 38.0);
+        r = u2(r, length(q - vec3f(-1.06, 0.34, 0.48)) - 0.11, 15.0);
+        r = u2(r, length(q - vec3f(-1.14, 0.35, 0.56)) - 0.05, 38.0);
+        // little black hooves
+        r = u2(r, cap3(q, vec3f(-0.35, -0.68, 0.26), vec3f(-0.42, -1.05, 0.28), 0.09), 38.0);
+        r = u2(r, cap3(q, vec3f(0.45, -0.68, 0.26), vec3f(0.52, -1.05, 0.28), 0.09), 38.0);
+        // red superhero cape fluttering behind!
+        let flap = 0.14 * sin(ANIM * 18.0 + q.x * 3.0);
+        r = u2(r, box3(q - vec3f(0.88, 0.38 + flap, 0.0), vec3f(0.88, 0.12, 0.58), 0.06), 3.0);
+    } else if (TOOL == 77) { // Sonic (royal-blue hedgehog: 6 swept pointed quills, inner peach ears, green eyes, gold shoe buckles, Spin Dash ball on PRESS!)
+        let hop = 0.08 * abs(sin(ANIM * 12.0));
+        let q = p - vec3f(0.0, -0.10 + hop, 0.95); OBJ = q;
+        if (PRESS > 0.5 && ICON < 0.5) {
+            // supersonic spinning blue Spin Dash ball (never shown in menu icons)
+            let sp = vec3f(rot(q.xy, ANIM * 24.0), q.z);
+            let saw = fract(atan2(sp.y, sp.x) * 0.955);
+            let spikes = 0.18 * saw * smoothstep(0.0, 0.85, length(sp.xy));
+            r = u2(r, (length(sp) - 0.92 - spikes) * 0.72, select(34.0, 40.0, saw > 0.78 && length(sp.xy) > 0.55));
+        } else {
+            let sx = vec3f(abs(q.x), q.y, q.z);
+            // royal blue head, pointed triangular ears & 6 swept-back tapered quills
+            var b = length(q - vec3f(0.0, 0.56, 0.06)) - 0.60;
+            let ear_d = cap3(sx, vec3f(0.32, 0.98, 0.05), vec3f(0.52, 1.44, 0.02), 0.11);
+            b = smin(b, ear_d, 0.07);
+            // 6 swept pointed quills (top, mid, lower, mirrored & rear)
+            for (var i = 0; i < 3; i++) {
+                let fi = f32(i);
+                let qa = vec3f(0.18, 0.78 - fi * 0.26, -0.08);
+                let qb = vec3f(1.22 - fi * 0.08, 0.96 - fi * 0.44, -0.48);
+                let pa = q - qa; let ba = qb - qa; let h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+                b = smin(b, length(pa - ba * h) - mix(0.24, 0.04, h * h), 0.12);
+                let qc = vec3f(-0.18, 0.74 - fi * 0.26, -0.18);
+                let qd = vec3f(-0.98 + fi * 0.06, 0.88 - fi * 0.42, -0.56);
+                let pc = q - qc; let bc = qd - qc; let hc = clamp(dot(pc, bc) / dot(bc, bc), 0.0, 1.0);
+                b = smin(b, length(pc - bc * hc) - mix(0.20, 0.04, hc * hc), 0.12);
+            }
+            b = smin(b, ell(q - vec3f(0.0, -0.42, 0.0), vec3f(0.46, 0.56, 0.44)), 0.16); // torso
+            b = smin(b, cap3(sx, vec3f(0.28, -0.78, 0.05), vec3f(0.36, -1.08, 0.12), 0.10), 0.06); // legs
+            r = u2(r, b * 0.82, 34.0);
+            // peach inner ears, muzzle, arms & belly + shiny black nose
+            r = u2(r, ell(sx - vec3f(0.40, 1.15, 0.14), vec3f(0.09, 0.16, 0.05)), 48.0);
+            r = u2(r, ell(q - vec3f(-0.14, 0.38, 0.52), vec3f(0.42, 0.23, 0.25)), 48.0);
+            r = u2(r, ell(q - vec3f(-0.34, 0.47, 0.76), vec3f(0.11, 0.07, 0.09)), 38.0);
+            r = u2(r, ell(q - vec3f(0.0, -0.42, 0.34), vec3f(0.30, 0.38, 0.18)), 48.0);
+            r = u2(r, cap3(sx, vec3f(0.38, -0.22, 0.08), vec3f(0.68, -0.35, 0.32), 0.10), 48.0);
+            // iconic joined white eyes with emerald irises & black pupils
+            r = u2(r, ell(sx - vec3f(0.17, 0.66, 0.56), vec3f(0.21, 0.27, 0.14)), 15.0);
+            r = u2(r, ell(sx - vec3f(0.15, 0.66, 0.67), vec3f(0.085, 0.13, 0.05)), 32.0);
+            r = u2(r, length(sx - vec3f(0.15, 0.66, 0.72)) - 0.05, 38.0);
+            // white gloves & iconic red sneakers with white strap + gold buckle
+            r = u2(r, length(sx - vec3f(0.68, -0.35, 0.35)) - 0.22, 15.0);
+            r = u2(r, ell(sx - vec3f(0.36, -1.14, 0.18), vec3f(0.26, 0.22, 0.48)), select(3.0, 15.0, abs(q.z - 0.22) < 0.08));
+            r = u2(r, box3(sx - vec3f(0.58, -1.12, 0.22), vec3f(0.05, 0.08, 0.09), 0.01), 8.0); // gold shoe buckle
+        }
+    } else if (TOOL == 78) { // Pac-Man (glossy bright yellow sphere with animated chomping wedge mouth)
+        let chomp = 0.18 + 0.48 * abs(sin(ANIM * (8.0 + 16.0 * PRESS)));
+        let q = p - vec3f(0.0, 0.0, 1.0); OBJ = q;
+        let sph = length(q) - 1.02;
+        let ang = atan2(q.y, -q.x);
+        let mouth = max(abs(ang) - chomp, q.x + 0.15);
+        r = u2(r, max(sph, -mouth) * 0.85, 31.0);
+        r = u2(r, length(q - vec3f(-0.22, 0.58, 0.82)) - 0.13, 38.0); // glossy black eye
+    } else if (TOOL == 79) { // Tetromino (glossy bevelled 3D T-piece in classic Tetris neon colors)
+        let q0 = p - vec3f(0.0, 0.0, 0.85);
+        let q = vec3f(rot(q0.xy, floor(ANIM * 1.5) * 1.5708), q0.z); OBJ = q;
+        let b1 = box3(q - vec3f(-0.78, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+        let b2 = box3(q - vec3f(0.0, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+        let b3 = box3(q - vec3f(0.78, -0.38, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+        let b4 = box3(q - vec3f(0.0, 0.40, 0.0), vec3f(0.36, 0.36, 0.36), 0.06);
+        r = u2(r, b1, 9.0); r = u2(r, b2, 35.0); r = u2(r, b3, 31.0); r = u2(r, b4, 3.0);
+    } else { // washing gun: vibrates & pushes back slightly under water pressure
+        let rec = vec3f(0.707, -0.707, 0.0) * (0.14 * PRESS + 0.03 * PRESS * sin(ANIM * 50.0));
+        let q = aim(p - rec, vec3f(1.1, -1.1, 0.9), 0.12); OBJ = q;
         r = u2(r, max(cylx(q, 0.0, 4.2, 0.56, 0.12), 0.38 - length(q.yz) - step(0.5, q.x)), 14.0);
         r = u2(r, cylx(q, 0.0, 0.22, 0.64, 0.06), 15.0);
         r = u2(r, cylx(q, 3.3, 3.45, 0.61, 0.04), 15.0);
@@ -329,6 +1283,17 @@ fn material(m: i32, q: vec3f) -> Mat { // q is the position in the frame of the 
             let v = noise3(q * 2.2 + 2.5 * noise3(q * 1.7)); let w = pow(1.0 - abs(2.0 * v - 1.0), 5.0);
             k.base = mix(mix(vec3f(0.02, 0.03, 0.16), vec3f(0.10, 0.02, 0.20), n), vec3f(0.35, 0.55, 0.95), w); k.rough = 0.3; k.coat = 1.0;
         }
+        case 31: { k.base = vec3f(1.0, 0.82, 0.03); k.rough = 0.38; k.coat = 0.55; k.sss = vec3f(0.28, 0.18, 0.0); }
+        case 32: { k.base = vec3f(0.04, 0.62, 0.11); k.rough = 0.35; k.coat = 0.85; }
+        case 33: { k.base = vec3f(0.98, 0.44, 0.62); k.rough = 0.42; k.coat = 0.45; k.sss = vec3f(0.35, 0.10, 0.16); }
+        case 34: { k.base = vec3f(0.03, 0.22, 0.88); k.rough = 0.34; k.coat = 0.85; }
+        case 35: { k.base = vec3f(0.12, 0.84, 0.96); k.rough = 0.14; k.coat = 1.0; k.sss = vec3f(0.08, 0.28, 0.35); }
+        case 36: { k.base = vec3f(0.20, 0.26, 0.14) * (0.85 + 0.3 * n); k.rough = 0.52; k.metal = 0.4; k.bump = 0.012; k.freq = 32.0; }
+        case 37: { k.base = vec3f(0.34, 0.18, 0.08) * (0.8 + 0.4 * n); k.rough = 0.85; k.bump = 0.03; k.freq = 28.0; }
+        case 38: { k.base = vec3f(0.018, 0.018, 0.024); k.rough = 0.12; k.coat = 1.0; }
+        case 46: { k.base = vec3f(0.94, 0.94, 0.96); k.rough = 0.78; k.bump = 0.035; k.freq = 16.0; k.sss = vec3f(0.2, 0.2, 0.22); }
+        case 47: { k.base = hue(q.x * 0.25 + q.y * 0.25 + ANIM * 0.4) * 0.85 + 0.05; k.rough = 0.32; k.coat = 0.9; }
+        case 48: { k.base = vec3f(0.94, 0.76, 0.55); k.rough = 0.46; k.coat = 0.25; k.sss = vec3f(0.28, 0.14, 0.08); }
         default: {}
     }
     return k;
@@ -336,6 +1301,13 @@ fn material(m: i32, q: vec3f) -> Mat { // q is the position in the frame of the 
 fn glow(m: i32) -> vec3f { // self-lit parts; negative when the material is not one
     if (m == 17) { return select(vec3f(1.0, 0.50, 0.10) * 3.0, vec3f(0.50, 0.13, 1.0) * (0.35 + 3.0 * FIRE), TOOL == 5); }
     if (m == 25) { let r = length(OBJ.xy); return mix(vec3f(3.2, 2.0, 1.1), vec3f(1.6, 0.30, 0.05), smoothstep(0.6, 1.1, r)) * (0.5 + 0.9 * vnoise(vec2f(atan2(OBJ.y, OBJ.x) * 4.0 - ANIM * 8.0, r * 9.0))); }
+    if (m == 39) { return vec3f(0.15, 1.0, 0.25) * (1.2 + 2.2 * FIRE + 0.25 * sin(ANIM * 12.0)); }
+    if (m == 40) { return vec3f(0.12, 0.72, 1.0) * (1.4 + 2.0 * FIRE + 0.2 * sin(ANIM * 16.0)); }
+    if (m == 41) { return vec3f(1.0, 0.42, 0.06) * (1.4 + 2.0 * FIRE + 0.2 * sin(ANIM * 14.0)); }
+    if (m == 42) { return vec3f(1.0, 0.18, 0.72) * (1.3 + 2.0 * FIRE); }
+    if (m == 43) { return vec3f(1.0, 0.88, 0.12) * (1.5 + 2.2 * FIRE); }
+    if (m == 44) { return vec3f(1.0, 0.14, 0.08) * (1.3 + 2.2 * FIRE); }
+    if (m == 45) { return vec3f(0.68, 0.16, 1.0) * (1.4 + 2.0 * FIRE); }
     return vec3f(-1.0);
 }
 fn normal(p: vec3f) -> vec3f {

@@ -10,8 +10,17 @@ use std::{fs, path::Path, time::Instant};
 
 const DT: f32 = 1.0 / 60.0;
 
-const NAMES: [&str; TOOLS] = ["hammer", "chainsaw", "machine-gun", "flame-thrower", "color-thrower", "phaser", "stamp", "termites", "washing",
+pub const NAMES: [&str; TOOLS] = [
+    "hammer", "chainsaw", "machine-gun", "flame-thrower", "color-thrower", "phaser", "stamp", "termites", "washing",
     "anvil", "cream-pie", "black-hole", "bomb-duck", "cat-paw", "magnet", "coffee", "plunger", "bowling",
+    "axe", "frying-pan", "boxing-glove", "fly-swatter", "piano", "meteorite", "egg", "snowball",
+    "katana", "drill", "scissors", "magnifier", "spray-paint", "paint-roller", "rainbow-pen", "ketchup",
+    "acid", "slime-bucket", "freeze-ray", "eraser", "vacuum", "bowling-pin", "lipstick", "shotgun",
+    "nail-gun", "lightning-wand", "firework", "dynamite", "red-button", "chicken", "bsod-usb", "steamroller",
+    "ray-gun", "thundergun", "monkey-bomb", "portal-gun", "gravity-gun", "tool-gun", "crowbar", "lightsaber",
+    "diamond-pickaxe", "gauntlet", "zombie", "pikachu", "green-shell", "boomerang", "arm-cannon", "kirby",
+    "sackboy", "blades-of-chaos", "keyblade", "tnt-crate", "energy-sword", "needler", "creeper", "bfg-9000",
+    "c4-bomb", "holy-grenade", "super-sheep", "sonic", "pac-man", "tetromino",
 ];
 
 pub fn save_png(path: &Path, img: &Image) -> Result<(), String> {
@@ -118,10 +127,10 @@ pub fn run(dir: &Path, only: &[&str]) -> Result<(), String> {
     let title = (950, 750);
     gpu.set_panel(&fonts.intro(title.0, title.1));
     gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
-    save_png(&dir.join("title.png"), &gpu.render_image(title, &crate::title_frame(title, Some(CHAINSAW))))?;
+    save_png(&dir.join("title.png"), &gpu.render_image(title, &crate::title_frame(title, 0.0, 0, None, None)))?;
 
     let img = desktop(size.0, size.1);
-    gpu.set_panel(&fonts.menu(Game::cell_size(size.0, size.1)));
+    gpu.set_panel(&fonts.menu(Game::cell_size(size.0, size.1), 0));
     gpu.set_desktop(&img);
     let mut s = Stage { gpu, game: Game::new(&img, 11), size };
     save_png(&dir.join("clean.png"), &{
@@ -352,6 +361,37 @@ pub fn sprite(name: &str, path: &Path) -> Result<(), String> {
         p[3] = a as u8;
     }
     save_png(path, &out)
+}
+
+/// Render all 79 3D tool models grouped into 4 crisp category sheets (`tab1.png`..`tab4.png`).
+pub fn gallery(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let cell = 64.0f32;
+    let size = ((20.0 * cell) as u32, (12.0 * cell) as u32);
+    let [pw, ph] = Game::panel_size(cell);
+    let fonts = Fonts::load()?;
+    let mut gpu = Gpu::new(&crate::gpu::instance(), None, |_| wgpu::TextureFormat::Rgba8Unorm, &fonts.stamps(), Some(4), true)?;
+    gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
+    let board = crate::game::Board { at: [0.0, 0.0], cell };
+    for tab in 0..crate::game::TABS {
+        gpu.set_panel(&fonts.menu(cell, tab));
+        let tools: Vec<_> = (0..crate::game::TAB_TOOLS[tab].len())
+            .map(|slot| (crate::game::TAB_TOOLS[tab][slot], board.icon(tab, slot, 0.0)))
+            .collect();
+        let f = crate::gpu::Frame {
+            unit: 32.0,
+            ui_only: true,
+            ui: vec![crate::gpu::Inst {
+                a: [0.0, 0.0, 20.0 * cell, 12.0 * cell],
+                b: [0.0, 0.0, 20.0 * cell / pw, 12.0 * cell / ph],
+                c: [0.0; 4],
+            }],
+            tools,
+            ..Default::default()
+        };
+        save_png(&dir.join(format!("tab{}.png", tab + 1)), &gpu.render_image(size, &f))?;
+    }
+    Ok(())
 }
 
 pub fn wav(dir: &Path) -> Result<(), String> {

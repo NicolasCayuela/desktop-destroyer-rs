@@ -28,7 +28,71 @@ pub const MAGNET: usize = 14;
 pub const COFFEE: usize = 15;
 pub const PLUNGER: usize = 16;
 pub const BOWLING: usize = 17;
-pub const TOOLS: usize = 18;
+// 32 new everyday & weapon tools (18..50)
+pub const AXE: usize = 18;
+pub const FRYING_PAN: usize = 19;
+pub const BOXING_GLOVE: usize = 20;
+pub const FLY_SWATTER: usize = 21;
+pub const PIANO: usize = 22;
+pub const METEORITE: usize = 23;
+pub const EGG: usize = 24;
+pub const SNOWBALL: usize = 25;
+pub const KATANA: usize = 26;
+pub const DRILL: usize = 27;
+pub const SCISSORS: usize = 28;
+pub const MAGNIFIER: usize = 29;
+pub const SPRAY_PAINT: usize = 30;
+pub const PAINT_ROLLER: usize = 31;
+pub const RAINBOW_PEN: usize = 32;
+pub const KETCHUP: usize = 33;
+pub const ACID: usize = 34;
+pub const SLIME_BUCKET: usize = 35;
+pub const FREEZE_RAY: usize = 36;
+pub const ERASER: usize = 37;
+pub const VACUUM: usize = 38;
+pub const BOWLING_PIN: usize = 39;
+pub const LIPSTICK: usize = 40;
+pub const SHOTGUN: usize = 41;
+pub const NAIL_GUN: usize = 42;
+pub const LIGHTNING_WAND: usize = 43;
+pub const FIREWORK: usize = 44;
+pub const DYNAMITE: usize = 45;
+pub const RED_BUTTON: usize = 46;
+pub const CHICKEN: usize = 47;
+pub const BSOD_USB: usize = 48;
+pub const STEAMROLLER: usize = 49;
+// 30 Pop Culture tools (50..80)
+pub const RAY_GUN: usize = 50;
+pub const THUNDERGUN: usize = 51;
+pub const MONKEY_BOMB: usize = 52;
+pub const PORTAL_GUN: usize = 53;
+pub const GRAVITY_GUN: usize = 54;
+pub const TOOL_GUN: usize = 55;
+pub const CROWBAR: usize = 56;
+pub const LIGHTSABER: usize = 57;
+pub const PIXEL_PICKAXE: usize = 58;
+pub const GAUNTLET: usize = 59;
+pub const ZOMBIE: usize = 60;
+pub const PIKACHU: usize = 61;
+pub const GREEN_SHELL: usize = 62;
+pub const BOOMERANG: usize = 63;
+pub const ARM_CANNON: usize = 64;
+pub const KIRBY: usize = 65;
+pub const SACKBOY: usize = 66;
+pub const BLADES_CHAOS: usize = 67;
+pub const KEYBLADE: usize = 68;
+pub const TNT_CRATE: usize = 69;
+pub const ENERGY_SWORD: usize = 70;
+pub const NEEDLER: usize = 71;
+pub const CREEPER: usize = 72;
+pub const BFG_9000: usize = 73;
+pub const C4_BOMB: usize = 74;
+pub const HOLY_GRENADE: usize = 75;
+pub const SUPER_SHEEP: usize = 76;
+pub const SONIC: usize = 77;
+pub const PAC_MAN: usize = 78;
+pub const TETROMINO: usize = 79;
+pub const TOOLS: usize = 80;
 
 /// A tool and where to draw it.
 pub type Placed = (usize, Inst);
@@ -37,24 +101,86 @@ const DUCK_FUSE: f32 = 1.6;
 
 /// Quad covering each tool and its shadow, in units around the cursor (x0, y0, x1, y1), y up.
 pub const TOOL_RECT: [[f32; 4]; TOOLS] = [
-    [-1.5, -5.8, 9.2, 6.2],
-    [-1.8, -4.2, 9.6, 3.0],
-    [-1.0, -9.2, 9.4, 1.8],
-    [2.0, -11.6, 11.2, -2.2],
-    [2.0, -11.6, 11.2, -2.2],
-    [-0.2, -8.4, 8.6, 0.6],
-    [-2.0, -4.2, 4.6, 4.8],
-    [-1.4, -6.6, 6.8, 1.4],
-    [0.2, -10.0, 9.8, 0.0],
-    [-3.2, -3.4, 4.0, 2.2],
-    [-2.6, -4.4, 4.2, 3.2],
-    [-1.6, -1.6, 1.6, 1.6],
-    [-1.9, -2.9, 3.0, 2.0],
-    [-1.4, -8.2, 8.0, 1.4],
-    [-1.2, -6.4, 5.8, 1.4],
-    [-0.4, -1.8, 4.6, 3.6],
-    [-1.7, -8.2, 8.2, 1.7],
-    [-1.3, -2.8, 2.6, 1.3],
+    [-1.5, -5.8, 9.2, 6.2],   // 0 Hammer
+    [-1.8, -4.4, 9.8, 4.6],   // 1 Chainsaw
+    [-1.0, -9.2, 9.4, 1.8],   // 2 Machine gun
+    [2.0, -11.6, 11.2, -2.2], // 3 Flame-thrower
+    [2.0, -11.6, 11.2, -2.2], // 4 Color-thrower
+    [-0.2, -8.4, 8.6, 0.6],   // 5 Phaser
+    [-2.0, -4.2, 4.6, 4.8],   // 6 Stamp
+    [-1.4, -6.6, 6.8, 1.4],   // 7 Termites
+    [0.2, -10.0, 9.8, 0.0],   // 8 Washing
+    [-3.2, -3.4, 4.0, 2.2],   // 9 Anvil
+    [-2.6, -4.4, 4.2, 3.2],   // 10 Cream pie
+    [-1.6, -1.6, 1.6, 1.6],   // 11 Black hole
+    [-1.9, -2.9, 3.0, 2.0],   // 12 Bomb duck
+    [-1.4, -8.2, 8.0, 1.4],   // 13 Cat paw
+    [-1.2, -6.4, 5.8, 1.4],   // 14 Magnet
+    [-0.4, -1.8, 4.6, 3.6],   // 15 Coffee
+    [-1.7, -8.2, 8.2, 1.7],   // 16 Plunger
+    [-1.3, -2.8, 2.6, 1.3],   // 17 Bowling
+    [-2.0, -5.8, 9.2, 6.2],   // 18 Axe
+    [-2.4, -5.6, 6.2, 3.2],   // 19 Frying pan
+    [-1.8, -5.8, 6.2, 2.2],   // 20 Boxing glove
+    [-2.2, -7.2, 7.6, 3.2],   // 21 Fly swatter
+    [-2.4, -2.4, 3.0, 2.6],   // 22 Piano
+    [-2.0, -2.4, 2.4, 2.0],   // 23 Meteorite
+    [-1.6, -2.2, 2.2, 2.0],   // 24 Egg
+    [-2.4, -3.2, 3.0, 3.0],   // 25 Snowball (room to grow as it rolls)
+    [-1.2, -8.2, 8.2, 1.4],   // 26 Katana
+    [-1.2, -7.6, 7.6, 1.8],   // 27 Drill
+    [-1.2, -6.2, 6.2, 1.6],   // 28 Scissors
+    [-2.0, -5.4, 5.4, 2.0],   // 29 Magnifier
+    [-0.8, -6.2, 6.2, 1.2],   // 30 Spray paint
+    [-2.2, -6.2, 6.2, 2.4],   // 31 Paint roller
+    [-1.0, -6.6, 6.6, 1.2],   // 32 Rainbow pen
+    [-1.2, -5.6, 5.6, 1.4],   // 33 Ketchup
+    [-1.4, -4.8, 4.8, 1.6],   // 34 Acid
+    [-1.2, -2.0, 4.0, 3.8],   // 35 Slime bucket
+    [-1.0, -7.6, 7.6, 1.6],   // 36 Freeze ray
+    [-1.4, -3.6, 3.8, 1.4],   // 37 Eraser
+    [-1.4, -6.4, 7.2, 2.2],   // 38 Vacuum cleaner
+    [-1.2, -2.0, 1.8, 2.0],   // 39 Bowling pin prop
+    [-1.2, -5.6, 5.6, 1.4],   // 40 Lipstick
+    [-1.2, -8.8, 8.8, 1.6],   // 41 Shotgun
+    [-1.2, -6.2, 6.2, 1.8],   // 42 Nail gun
+    [-1.2, -6.4, 6.4, 1.4],   // 43 Lightning wand
+    [-1.2, -7.2, 7.2, 1.6],   // 44 Firework
+    [-1.6, -2.6, 2.4, 2.8],   // 45 Dynamite
+    [-2.0, -2.6, 2.6, 2.2],   // 46 Big red button
+    [-2.0, -2.6, 2.8, 2.2],   // 47 Chicken
+    [-1.2, -4.8, 4.8, 1.4],   // 48 BSOD USB
+    [-2.4, -2.4, 2.8, 2.4],   // 49 Steamroller
+    [-1.0, -8.2, 8.2, 2.0],   // 50 Ray Gun
+    [-1.2, -7.8, 7.8, 2.2],   // 51 Thundergun
+    [-1.8, -2.4, 2.4, 2.4],   // 52 Monkey Bomb
+    [-1.4, -7.4, 7.4, 2.2],   // 53 Portal Gun
+    [-1.4, -7.4, 7.4, 2.2],   // 54 Gravity Gun
+    [-1.0, -7.2, 7.2, 2.4],   // 55 Tool Gun
+    [-1.4, -7.4, 7.4, 1.8],   // 56 Crowbar
+    [-1.0, -8.2, 8.2, 1.4],   // 57 Lightsaber
+    [-2.2, -7.4, 7.4, 2.8],   // 58 Diamond Pickaxe
+    [-2.0, -3.6, 3.0, 2.4],   // 59 Infinity Gauntlet
+    [-1.6, -2.4, 2.2, 1.8],   // 60 Poké Ball
+    [-2.0, -2.6, 2.8, 2.8],   // 61 Pikachu
+    [-1.8, -2.4, 2.4, 2.0],   // 62 Green Shell
+    [-2.2, -2.2, 2.6, 2.2],   // 63 Boomerang
+    [-1.2, -7.2, 7.2, 1.8],   // 64 Arm Cannon
+    [-2.0, -2.4, 2.4, 2.0],   // 65 Kirby
+    [-1.8, -2.6, 2.4, 2.2],   // 66 Sackboy
+    [-1.2, -7.2, 7.2, 2.4],   // 67 Blades of Chaos
+    [-1.2, -8.2, 8.2, 1.8],   // 68 Keyblade
+    [-1.8, -2.4, 2.4, 2.0],   // 69 TNT Crate
+    [-1.4, -6.8, 6.8, 2.0],   // 70 Energy Sword
+    [-1.2, -6.6, 6.6, 2.4],   // 71 Needler
+    [-1.6, -2.6, 2.2, 2.2],   // 72 Creeper
+    [-1.4, -6.8, 6.8, 2.2],   // 73 BFG 9000
+    [-1.8, -2.0, 2.4, 1.8],   // 74 C4 Bomb
+    [-1.6, -2.4, 2.2, 2.6],   // 75 Holy Hand Grenade
+    [-2.0, -2.2, 2.6, 2.2],   // 76 Super Sheep
+    [-1.8, -2.6, 2.6, 2.2],   // 77 Sonic
+    [-1.6, -2.2, 2.2, 1.8],   // 78 Pac-Man
+    [-1.8, -2.2, 2.4, 1.8],   // 79 Tetromino
 ];
 
 const PAINTS: [[f32; 3]; 8] = [
@@ -113,6 +239,16 @@ struct Particle {
 enum PropKind {
     Duck,
     Ball,
+    /// Standing or knocked-flying 3D bowling pin.
+    Pin { knocked: bool },
+    /// Parabolic lobbed projectile (Pie, Egg) that splats on landing.
+    Lob { tool: usize },
+    /// Timed explosive prop: (tool id).
+    Timed(usize),
+    /// Moving roaming/bouncing prop: (tool id).
+    Rover(usize),
+    /// Shambling zombie attracted to Monkey Bombs (blasted when the Monkey explodes).
+    Zombie,
 }
 #[derive(Clone, Copy)]
 struct Prop {
@@ -156,6 +292,7 @@ pub struct Sim {
     particles: Vec<Particle>,
     termites: Vec<Termite>,
     was_left: bool,
+    ignore_held: bool,
     last: [f32; 2],
     press: f32,
     clock: f32,
@@ -173,11 +310,16 @@ pub struct Sim {
     hand: [f32; 2],
     speed: [f32; 2],
     hole: f32,
+    hole_radius: f32,
     hole_open: bool,
     hole_at: [f32; 2],
     zap: ([f32; 2], f32),
     blast: ([f32; 2], f32),
     shake: f32,
+    /// Linked blue (0) & orange (1) portal positions in pixels.
+    portals: [Option<[f32; 2]>; 2],
+    /// Stacked Tetris column heights (in cells of 0.9 * u).
+    tetris_heights: Vec<u16>,
     /// Outputs, drained by the host every frame.
     pub decals: Vec<Inst>,
     pub sfx: Vec<(Sfx, f32, f32)>,
@@ -217,6 +359,7 @@ impl Sim {
             particles: Vec::new(),
             termites: Vec::new(),
             was_left: false,
+            ignore_held: false,
             last: [0.0; 2],
             press: 0.0,
             clock: 0.0,
@@ -232,11 +375,14 @@ impl Sim {
             hand: [0.0; 2],
             speed: [0.0; 2],
             hole: 0.0,
+            hole_radius: 0.0,
             hole_open: false,
             hole_at: [0.0; 2],
             zap: ([0.0; 2], 0.0),
             blast: ([0.0; 2], 0.0),
             shake: 0.0,
+            portals: [None, None],
+            tetris_heights: vec![0; ((w as f32) / (0.9 * 32.0 * (h as f32 / 1000.0).max(1.0))).ceil() as usize + 6],
             decals: Vec::new(),
             sfx: Vec::new(),
             loops: [(0.0, 0.0); Loop::COUNT],
@@ -253,8 +399,50 @@ impl Sim {
         self.hidden = false;
         self.hand = [0.0; 2];
         self.hole_open = false;
-        // a button still held from the menu must not fire the new tool
-        self.was_left = true;
+        // Suppress a button still held from the menu without synthesizing a fake release event
+        self.ignore_held = true;
+        self.was_left = false;
+        if tool != BOWLING {
+            self.props.retain(|p| !matches!(p.kind, PropKind::Pin { knocked: false }));
+        } else if !self.props.iter().any(|p| matches!(p.kind, PropKind::Pin { .. })) {
+            self.rack_pins();
+        }
+    }
+
+    pub fn cancel_hold(&mut self) {
+        if self.hole_open {
+            self.hole_open = false;
+            self.hole_radius = self.hole;
+        }
+        if self.tool == PLUNGER {
+            self.gesture = None;
+            self.hand = [0.0; 2];
+        }
+    }
+
+    fn non_pin_props(&self) -> usize {
+        self.props.iter().filter(|p| !matches!(p.kind, PropKind::Pin { .. })).count()
+    }
+
+    /// Place a classic 10-pin bowling triangle near the top-center of the screen.
+    fn rack_pins(&mut self) {
+        let u = self.u;
+        let cx = self.w * 0.5;
+        let top_y = self.h * 0.22;
+        for row in 0..4 {
+            for col in 0..=row {
+                let x = cx + (col as f32 - row as f32 * 0.5) * 1.65 * u;
+                let y = top_y + (3 - row) as f32 * 1.15 * u;
+                self.props.push(Prop {
+                    kind: PropKind::Pin { knocked: false },
+                    pos: [x, y],
+                    vel: [0.0; 2],
+                    age: 0.0,
+                    roll: [0.0; 2],
+                    travelled: 0.0,
+                });
+            }
+        }
     }
 
     pub fn termite_positions(&self) -> Vec<[f32; 2]> {
@@ -269,7 +457,46 @@ impl Sim {
         self.sfx.push((s, vol, p));
     }
     fn hold(&mut self, l: Loop, vol: f32, x: f32) {
-        self.loops[l as usize] = (vol, self.pan(x));
+        let pan = self.pan(x);
+        let cur = &mut self.loops[l as usize];
+        if cur.0 <= 0.0 {
+            *cur = (vol, pan);
+        } else {
+            let sum = (cur.0 * cur.0 + vol * vol).sqrt().min(1.0);
+            let w = vol / (cur.0 + vol).max(1e-4);
+            *cur = (sum, cur.1 + (pan - cur.1) * w);
+        }
+    }
+
+    fn timed_fuse(tool: usize) -> f32 {
+        match tool {
+            DYNAMITE | TNT_CRATE => 1.8,
+            C4_BOMB => 2.2,
+            MONKEY_BOMB => 3.4,
+            HOLY_GRENADE | CREEPER => 2.0,
+            SUPER_SHEEP => 2.4,
+            _ => 1.6,
+        }
+    }
+
+    /// If both portals are placed and `pos` enters one, return the exit position and velocity.
+    fn portal_exit(&self, pos: [f32; 2], vel: [f32; 2]) -> Option<([f32; 2], [f32; 2])> {
+        let (Some(a), Some(b)) = (self.portals[0], self.portals[1]) else { return None };
+        let r = 1.2 * self.u;
+        let dest = if (pos[0] - a[0]).hypot(pos[1] - a[1]) < r {
+            b
+        } else if (pos[0] - b[0]).hypot(pos[1] - b[1]) < r {
+            a
+        } else {
+            return None;
+        };
+        let n = vel[0].hypot(vel[1]).max(1e-3);
+        let dir = [vel[0] / n, vel[1] / n];
+        let out = [
+            (dest[0] + dir[0] * 1.75 * self.u).clamp(self.u * 0.5, self.w - self.u * 0.5),
+            (dest[1] + dir[1] * 1.75 * self.u).clamp(self.u * 0.5, self.h - self.u * 0.5),
+        ];
+        Some((out, vel))
     }
     fn pixel(&self, x: f32, y: f32) -> [f32; 4] {
         let gx = ((x.max(0.0) / 4.0) as usize).min(self.colors_w - 1);
@@ -337,13 +564,15 @@ impl Sim {
         }
     }
 
-    fn kill_termites(&mut self, x: f32, y: f32, reach: f32) {
+    fn kill_termites(&mut self, x: f32, y: f32, reach: f32) -> usize {
         let r = reach * self.u;
+        let mut killed = 0;
         let mut i = 0;
         while i < self.termites.len() {
             let p = self.termites[i].pos;
             if (p[0] - x).hypot(p[1] - y) < r {
                 self.termites.swap_remove(i);
+                killed += 1;
                 let s = self.rng.range(1.0, 1.35);
                 let a = self.rng.f() * TAU;
                 self.mark(8, p[0], p[1], [s, s], a, [0.0; 4]);
@@ -364,6 +593,7 @@ impl Sim {
                 i += 1;
             }
         }
+        killed
     }
 
     // Particles -------------------------------------------------------------
@@ -512,11 +742,21 @@ impl Sim {
                     if p.timer > 0.09 {
                         p.timer = 0.0;
                         let r = p.size * 1.3;
-                        self.mark(13, p.pos[0], p.pos[1], [r, r * 1.8], 0.0, [1.0, 0.0, 0.0, 0.0]);
+                        if p.flag == 1 {
+                            self.mark(20, p.pos[0], p.pos[1], [r, r * 1.8], 0.0, [p.color[0], p.color[1], p.color[2], 2.0]);
+                        } else {
+                            self.mark(13, p.pos[0], p.pos[1], [r, r * 1.8], 0.0, [1.0, 0.0, 0.0, 0.0]);
+                        }
                     }
                 }
-                Kind::Spark => p.vel[1] += 6.0 * dt,
-                Kind::Water => p.vel[1] += 22.0 * dt,
+                Kind::Spark => {
+                    p.vel[1] += 6.0 * dt;
+                    p.rot = p.vel[1].atan2(p.vel[0]);
+                }
+                Kind::Water => {
+                    p.vel[1] += 22.0 * dt;
+                    p.rot = p.vel[1].atan2(p.vel[0]);
+                }
                 _ => {}
             }
             if self.hole > 0.2 && !matches!(p.kind, Kind::Glow | Kind::Flash | Kind::Beam) {
@@ -560,6 +800,10 @@ impl Sim {
             let speed = 1.25 + 0.5 * (self.time * 3.0 + i as f32).sin();
             t.pos[0] = (t.pos[0] + t.heading.cos() * speed * u * dt).clamp(0.0, self.w);
             t.pos[1] = (t.pos[1] + t.heading.sin() * speed * u * dt).clamp(0.0, self.h);
+            if let Some((out, _)) = self.portal_exit(t.pos, [t.heading.cos(), t.heading.sin()]) {
+                t.pos = out;
+                self.play(Sfx::Portal, 0.45, out[0]);
+            }
             t.walk += speed * dt * 11.0;
             t.dig += speed * dt;
             if t.dig > 0.07 {
@@ -609,11 +853,17 @@ impl Sim {
 
     /// False when the next frame would look exactly like the last one.
     pub fn moving(&self) -> bool {
-        let animated = matches!(self.tool, CHAINSAW | BLACK_HOLE | DUCK | TERMITE);
+        let animated = matches!(
+            self.tool,
+            CHAINSAW | BLACK_HOLE | DUCK | TERMITE | DRILL | FIREWORK | DYNAMITE
+                | CHICKEN | MONKEY_BOMB | GRAVITY_GUN | LIGHTSABER | PIKACHU | GREEN_SHELL
+                | BOOMERANG | BFG_9000 | C4_BOMB | SUPER_SHEEP | PAC_MAN | TETROMINO
+                | METEORITE | STEAMROLLER | SACKBOY | HOLY_GRENADE | SONIC | RAINBOW_PEN | PAINT_ROLLER
+        );
         animated
             || !self.particles.is_empty()
             || !self.termites.is_empty()
-            || !self.props.is_empty()
+            || self.props.iter().any(|p| !matches!(p.kind, PropKind::Pin { knocked: false }))
             || !self.decals.is_empty()
             || self.was_left
             || self.gesture.is_some()
@@ -642,7 +892,7 @@ impl Sim {
         }
     }
 
-    fn explode(&mut self, x: f32, y: f32) {
+    fn explode(&mut self, x: f32, y: f32, is_duck: bool) {
         let u = self.u;
         self.play(Sfx::Boom, 1.0, x);
         self.shake = 1.0;
@@ -680,20 +930,64 @@ impl Sim {
         let mut f = self.spawn(Kind::Flash, [x, y, 1.0], 0.13, 5.0);
         f.grow = 12.0;
         self.push(f);
-        for _ in 0..16 {
-            // what is left of the duck
-            let s = self.rng.range(0.10, 0.26);
-            let j = [x, y, 0.6];
-            let mut p = self.spawn(Kind::Shard, j, 6.0, s);
-            p.vel = [self.rng.s() * 20.0, self.rng.s() * 20.0 - 8.0, 3.0];
-            p.spin = self.rng.s() * 14.0;
-            p.color = [1.0, 0.80, 0.08, 1.0];
-            self.push(p);
+        if is_duck {
+            for _ in 0..16 {
+                let s = self.rng.range(0.10, 0.26);
+                let j = [x, y, 0.6];
+                let mut p = self.spawn(Kind::Shard, j, 6.0, s);
+                p.vel = [self.rng.s() * 20.0, self.rng.s() * 20.0 - 8.0, 3.0];
+                p.spin = self.rng.s() * 14.0;
+                p.color = [1.0, 0.80, 0.08, 1.0];
+                self.push(p);
+            }
         }
         self.sparks(x, y, 30, 22.0, [1.0, 0.6, 0.15, 1.0]);
-        for p in self.props.iter_mut().filter(|p| p.kind == PropKind::Duck) {
-            if (p.pos[0] - x).hypot(p.pos[1] - y) < 4.5 * u {
-                p.age = p.age.max(DUCK_FUSE - 0.12); // chain reaction
+        // Blast & obliterate zombies caught in the explosion!
+        let mut zi = 0;
+        while zi < self.props.len() {
+            if matches!(self.props[zi].kind, PropKind::Zombie) {
+                let zp = self.props[zi].pos;
+                if (zp[0] - x).hypot(zp[1] - y) < 6.5 * u {
+                    self.props.swap_remove(zi);
+                    let a = self.rng.f() * TAU;
+                    self.mark(8, zp[0], zp[1], [1.7, 1.7], a, [0.0; 4]);
+                    self.play(Sfx::Squish, 0.85, zp[0]);
+                    for _ in 0..14 {
+                        let (ang, v) = (self.rng.f() * TAU, self.rng.range(4.0, 16.0));
+                        let sz = self.rng.range(0.08, 0.20);
+                        let mut d = self.spawn(Kind::Paint, [zp[0], zp[1], 0.4], 0.55, sz);
+                        d.vel = [ang.cos() * v, ang.sin() * v, self.rng.range(2.0, 7.0)];
+                        d.color = [0.58, 0.02, 0.02, 1.0];
+                        d.gravity = 15.0;
+                        d.flag = usize::MAX;
+                        self.push(d);
+                    }
+                    continue;
+                }
+            }
+            zi += 1;
+        }
+        for p in &mut self.props {
+            let d = (p.pos[0] - x).hypot(p.pos[1] - y);
+            if d < 5.0 * u {
+                match p.kind {
+                    PropKind::Duck => p.age = p.age.max(DUCK_FUSE - 0.12),
+                    PropKind::Timed(tool) => p.age = p.age.max(Self::timed_fuse(tool) - 0.12),
+                    PropKind::Pin { knocked: false } => {
+                        let a = (p.pos[1] - y).atan2(p.pos[0] - x);
+                        p.kind = PropKind::Pin { knocked: true };
+                        p.age = 0.0;
+                        p.vel = [a.cos() * 26.0, a.sin() * 26.0 - 12.0];
+                        p.roll = [0.0, self.rng.s() * 14.0];
+                    }
+                    PropKind::Ball | PropKind::Rover(_) => {
+                        let a = (p.pos[1] - y).atan2(p.pos[0] - x);
+                        let push = (1.0 - d / (5.0 * u)) * 24.0;
+                        p.vel[0] += a.cos() * push;
+                        p.vel[1] += a.sin() * push;
+                    }
+                    _ => {}
+                }
             }
         }
     }
@@ -706,11 +1000,374 @@ impl Sim {
             p.age += dt;
             let gone;
             match p.kind {
+                PropKind::Zombie => {
+                    // Shamble straight toward the nearest active Monkey Bomb!
+                    let target = self
+                        .props
+                        .iter()
+                        .filter(|q| matches!(q.kind, PropKind::Timed(MONKEY_BOMB)))
+                        .min_by(|a, b| {
+                            let da = (a.pos[0] - p.pos[0]).hypot(a.pos[1] - p.pos[1]);
+                            let db = (b.pos[0] - p.pos[0]).hypot(b.pos[1] - p.pos[1]);
+                            da.total_cmp(&db)
+                        })
+                        .map(|q| q.pos);
+                    if let Some([tx, ty]) = target {
+                        let (dx, dy) = (tx - p.pos[0], ty - p.pos[1]);
+                        let dist = dx.hypot(dy).max(1.0);
+                        if dist > 1.35 * u {
+                            let spd = 4.6 + 1.2 * (p.age * 5.0 + p.roll[0]).sin().abs();
+                            p.pos[0] += dx / dist * spd * u * dt;
+                            p.pos[1] += dy / dist * spd * u * dt;
+                        }
+                        p.roll[1] += dt * 6.0;
+                    }
+                    gone = target.is_none() || p.age > 6.0;
+                }
+                PropKind::Pin { knocked } => {
+                    if knocked {
+                        p.vel[1] += 42.0 * dt;
+                        p.pos[0] += p.vel[0] * u * dt;
+                        p.pos[1] += p.vel[1] * u * dt;
+                        p.roll[0] += p.roll[1] * dt;
+                        // Pin-to-pin chain knockdowns!
+                        let mut hit_pin = false;
+                        let mut remaining = 0usize;
+                        for j in 0..self.props.len() {
+                            if j != i {
+                                if let PropKind::Pin { knocked: false } = self.props[j].kind {
+                                    let d = (self.props[j].pos[0] - p.pos[0]).hypot(self.props[j].pos[1] - p.pos[1]);
+                                    if d < 1.35 * u {
+                                        hit_pin = true;
+                                        self.props[j].kind = PropKind::Pin { knocked: true };
+                                        self.props[j].age = 0.0;
+                                        let dir = (self.props[j].pos[1] - p.pos[1]).atan2(self.props[j].pos[0] - p.pos[0]);
+                                        self.props[j].vel = [dir.cos() * 20.0 + self.rng.s() * 5.0, dir.sin() * 20.0 - 9.0];
+                                        self.props[j].roll = [0.0, self.rng.s() * 14.0];
+                                    } else {
+                                        remaining += 1;
+                                    }
+                                }
+                            }
+                        }
+                        if hit_pin {
+                            self.play(Sfx::Pins, 0.85, p.pos[0]);
+                            if remaining == 0 {
+                                self.play(Sfx::Strike, 1.0, self.w * 0.5);
+                                for k in 0..5 {
+                                    self.sparks(self.w * (0.25 + 0.12 * k as f32), self.h * 0.25, 16, 22.0, [1.0, 0.88, 0.15, 1.0]);
+                                }
+                            }
+                        }
+                    }
+                    gone = knocked && (p.pos[1] > self.h + 2.5 * u || p.age > 3.5);
+                }
+                PropKind::Lob { tool } => {
+                    const FLIGHT: f32 = 0.36;
+                    let step = dt.min((FLIGHT - (p.age - dt)).max(0.0));
+                    p.pos[0] += p.vel[0] * u * step;
+                    p.pos[1] += p.vel[1] * u * step;
+                    p.roll[0] += 8.0 * step;
+                    gone = p.age >= FLIGHT;
+                    if gone {
+                        let [tx, ty] = p.pos;
+                        if tool == PIE {
+                            self.play(Sfx::Pie, 1.0, tx);
+                            self.shake = self.shake.max(0.2);
+                            self.kill_termites(tx, ty, 2.5);
+                            let (r, a) = (self.rng.range(2.6, 3.1), self.rng.f() * TAU);
+                            self.mark(14, tx, ty, [r, r], a, [0.0; 4]);
+                            self.tint(tx, ty, 2.2, Some(0.95), 1.0);
+                            for _ in 0..32 {
+                                let (a, v) = (self.rng.f() * TAU, self.rng.range(4.0, 17.0));
+                                let (life, size) = (self.rng.range(0.25, 0.55), self.rng.range(0.07, 0.24));
+                                let mut pt = self.spawn(Kind::Paint, [tx, ty, 0.4], life, size);
+                                pt.vel = [a.cos() * v, a.sin() * v, 3.0];
+                                pt.gravity = 12.0;
+                                pt.color = [1.0, 0.96, 0.88, 1.0];
+                                pt.flag = usize::MAX;
+                                self.push(pt);
+                            }
+                        } else {
+                            self.play(Sfx::EggCrack, 0.95, tx);
+                            self.kill_termites(tx, ty, 1.9);
+                            let a = self.rng.f() * TAU;
+                            self.mark(20, tx, ty, [2.2, 2.0], a, [0.97, 0.96, 0.91, 2.0]);
+                            self.mark(20, tx, ty, [0.88, 0.88], 0.0, [1.0, 0.76, 0.04, 2.0]);
+                            for _ in 0..6 {
+                                let (ox, life) = (self.rng.s() * 0.55 * u, self.rng.range(1.4, 2.8));
+                                let mut d = self.spawn(Kind::Drip, [tx + ox, ty, 0.12], life, 0.16);
+                                d.vel = [0.0, self.rng.range(1.2, 3.0), 0.0];
+                                d.color = [1.0, 0.76, 0.04, 1.0];
+                                d.flag = 1;
+                                self.push(d);
+                            }
+                        }
+                    }
+                }
                 PropKind::Duck => {
                     if self.rng.f() < dt * 40.0 {
                         self.sparks(p.pos[0] - 0.08 * u, p.pos[1] - 1.5 * u, 1, 5.0, [1.0, 0.7, 0.2, 1.0]);
                     }
                     gone = p.age >= DUCK_FUSE;
+                }
+                PropKind::Timed(tool) => {
+                    let fuse = Self::timed_fuse(tool);
+                    if tool == C4_BOMB {
+                        // Accelerating Counter-Strike C4 beep!
+                        let interval = (0.48 * (1.0 - p.age / fuse * 0.78)).max(0.09);
+                        p.travelled += dt;
+                        if p.travelled >= interval {
+                            p.travelled = 0.0;
+                            self.play(Sfx::C4Beep, 0.9, p.pos[0]);
+                        }
+                    }
+                    if tool == MONKEY_BOMB {
+                        // attracts termites toward the monkey bomb + rhythmic cymbal claps!
+                        p.travelled += dt;
+                        if p.travelled >= 0.36 {
+                            p.travelled = 0.0;
+                            self.play(Sfx::CymbalClap, 0.75, p.pos[0]);
+                        }
+                        for t in &mut self.termites {
+                            t.heading = (p.pos[1] - t.pos[1]).atan2(p.pos[0] - t.pos[0]);
+                        }
+                    } else if tool == SUPER_SHEEP || tool == CREEPER {
+                        p.pos[0] = (p.pos[0] + p.vel[0] * u * dt).clamp(u, self.w - u);
+                        p.pos[1] = (p.pos[1] + p.vel[1] * u * dt).clamp(u, self.h - u);
+                        if p.pos[0] <= u || p.pos[0] >= self.w - u { p.vel[0] = -p.vel[0]; }
+                        if p.pos[1] <= u || p.pos[1] >= self.h - u { p.vel[1] = -p.vel[1]; }
+                    }
+                    if self.rng.f() < dt * 25.0 {
+                        let col = if tool == CREEPER { [0.2, 1.0, 0.3, 1.0] } else { [1.0, 0.65, 0.15, 1.0] };
+                        self.sparks(p.pos[0], p.pos[1] - 0.8 * u, 1, 6.0, col);
+                    }
+                    gone = p.age >= fuse;
+                }
+                PropKind::Rover(tool) => {
+                    let max_age = match tool {
+                        STEAMROLLER => 3.5,
+                        BOOMERANG => 1.6,
+                        FIREWORK => 0.9,
+                        TETROMINO => 4.0,
+                        SACKBOY => 9.0,
+                        _ => 4.2,
+                    };
+                    let sackboy_popit = tool == SACKBOY && (p.age % 1.8) > 1.05;
+                    if tool == BOOMERANG {
+                        // curves out in a graceful 2D arc and returns!
+                        let k = p.age / max_age;
+                        let side = (k * PI).cos() * 0.55;
+                        let perp = [-p.vel[1], p.vel[0]];
+                        p.pos[0] += (p.vel[0] * (1.0 - 2.0 * k) + perp[0] * side) * u * dt;
+                        p.pos[1] += (p.vel[1] * (1.0 - 2.0 * k) + perp[1] * side) * u * dt;
+                    } else if tool == TETROMINO {
+                        p.vel[1] += 28.0 * dt;
+                        p.pos[1] += p.vel[1] * u * dt;
+                    } else if !sackboy_popit {
+                        p.pos[0] += p.vel[0] * u * dt;
+                        p.pos[1] += p.vel[1] * u * dt;
+                    }
+                    if tool == CHICKEN {
+                        p.roll[1] += dt * 7.5;
+                    } else if tool == SACKBOY {
+                        if !sackboy_popit {
+                            p.roll[1] += dt * 7.0;
+                            p.travelled = 0.0;
+                            if self.rng.f() < dt * 1.6 {
+                                let da = self.rng.s() * 1.2;
+                                let (s, c) = da.sin_cos();
+                                p.vel = [p.vel[0] * c - p.vel[1] * s, p.vel[0] * s + p.vel[1] * c];
+                            }
+                        } else {
+                            // Sackboy stops, pulls out his glowing Popit string, and aims a sticker/prop!
+                            let phase = (p.age % 1.8) - 1.05;
+                            let dir = p.vel[1].atan2(p.vel[0]);
+                            let reach = 2.1 * u;
+                            let tx = (p.pos[0] + dir.cos() * reach).clamp(u, self.w - u);
+                            let ty = (p.pos[1] + dir.sin() * reach).clamp(u, self.h - u);
+                            // Glowing LittleBigPlanet Popit thread from Sackboy's hand to the target!
+                            let mx = (p.pos[0] + tx) * 0.5;
+                            let my = (p.pos[1] + ty) * 0.5;
+                            let mut thread = self.spawn(Kind::Beam, [mx, my, 0.7], 0.06, 0.16);
+                            thread.rot = (ty - p.pos[1]).atan2(tx - p.pos[0]);
+                            thread.color = [1.0, 0.42, 0.85, 6.5];
+                            self.push(thread);
+                            // Floating Popit cursor bubble at the end of the thread
+                            let mut bub = self.spawn(Kind::Glow, [tx, ty, 0.6], 0.06, 1.35);
+                            bub.color = [1.0, 0.55, 0.92, 1.0];
+                            self.push(bub);
+                            if phase >= 0.48 && p.travelled < 0.5 {
+                                p.travelled = 1.0;
+                                let item = self.rng.below(8);
+                                let col = match item {
+                                    0 => [0.95, 0.14, 0.34],
+                                    1 => [1.00, 0.82, 0.10],
+                                    3 => [1.00, 0.86, 0.12],
+                                    5 => [0.68, 0.49, 0.30],
+                                    6 => [0.96, 0.34, 0.64],
+                                    7 => [0.76, 0.54, 0.28],
+                                    _ => PAINTS[self.rng.below(PAINTS.len())],
+                                };
+                                let rot = self.rng.s() * 0.45;
+                                let sz = if item >= 5 { self.rng.range(1.5, 2.0) } else { self.rng.range(1.2, 1.6) };
+                                self.mark(24, tx, ty, [sz, sz], rot, [col[0], col[1], col[2], item as f32]);
+                                self.play(if item >= 5 { Sfx::Stamp } else { Sfx::StickerPop }, 0.85, tx);
+                                self.sparks(tx, ty, 12, 14.0, [col[0], col[1], col[2], 1.0]);
+                            }
+                        }
+                    } else if tool == STEAMROLLER {
+                        self.hold(Loop::Roll, 0.8, p.pos[0]);
+                    } else if tool == BOOMERANG {
+                        self.hold(Loop::Boomerang, 0.75, p.pos[0]);
+                    }
+                    // Portal teleportation for rovers!
+                    if !matches!(tool, STEAMROLLER | TETROMINO) {
+                        if let Some((out, nv)) = self.portal_exit(p.pos, p.vel) {
+                            p.pos = out;
+                            p.vel = nv;
+                            self.play(Sfx::Portal, 0.75, out[0]);
+                            self.sparks(out[0], out[1], 10, 12.0, [0.3, 0.85, 1.0, 1.0]);
+                        }
+                    }
+                    // bounce off edges for shell/sonic/pikachu/chicken/pacman/snowball
+                    if !matches!(tool, STEAMROLLER | BOOMERANG | FIREWORK | TETROMINO) {
+                        let m = 1.0 * u;
+                        let mut bounced = false;
+                        if p.pos[0] < m || p.pos[0] > self.w - m { p.vel[0] = -p.vel[0]; p.pos[0] = p.pos[0].clamp(m, self.w - m); bounced = true; }
+                        if p.pos[1] < m || p.pos[1] > self.h - m { p.vel[1] = -p.vel[1]; p.pos[1] = p.pos[1].clamp(m, self.h - m); bounced = true; }
+                        if bounced {
+                            let sfx = match tool {
+                                SNOWBALL => Sfx::SnowThump,
+                                CHICKEN => Sfx::Cluck,
+                                SONIC => Sfx::SonicRing,
+                                PAC_MAN => Sfx::PacChomp,
+                                GREEN_SHELL => Sfx::ShellBonk,
+                                SACKBOY => Sfx::StickerPop,
+                                _ => Sfx::Smash(3),
+                            };
+                            self.play(sfx, 0.7, p.pos[0]);
+                        }
+                    }
+                    let speed_scale = if tool == BOOMERANG { (1.0 - 2.0 * (p.age / max_age)).abs() } else { 1.0 };
+                    let dist_step = p.vel[0].hypot(p.vel[1]) * speed_scale * dt;
+                    p.travelled += dist_step;
+                    if tool == SNOWBALL {
+                        p.roll[0] = (p.roll[0] + dist_step * 0.025).min(1.0);
+                    }
+                    if tool != SACKBOY && p.travelled > 0.65 {
+                        p.travelled = 0.0;
+                        let [px, py] = p.pos;
+                        let eaten = self.kill_termites(px, py, 1.5);
+                        if tool == SNOWBALL && eaten > 0 {
+                            p.roll[0] = (p.roll[0] + eaten as f32 * 0.14).min(1.0);
+                        }
+                        match tool {
+                            CHICKEN => {
+                                self.mark(1, px, py, [0.45, 0.45], 0.0, [0.0; 4]);
+                                if self.rng.f() < 0.25 {
+                                    self.play(Sfx::Cluck, 0.7, px);
+                                }
+                                if self.rng.f() < 0.35 {
+                                    self.mark(20, px, py, [0.95, 0.95], 0.0, [0.97, 0.96, 0.90, 2.0]);
+                                    self.mark(20, px, py, [0.45, 0.45], 0.0, [1.0, 0.76, 0.04, 2.0]);
+                                }
+                            }
+                            SNOWBALL => {
+                                let r = 0.85 + p.roll[0] * 1.65;
+                                let a = self.rng.f() * TAU;
+                                self.mark(17, px, py, [r, r], a, [0.0; 4]);
+                                self.sparks(px, py, 5, 8.0, [0.88, 0.96, 1.0, 1.0]);
+                            }
+                            STEAMROLLER => {
+                                self.mark(15, px, py, [2.2, 2.6], 0.0, [0.35, 0.45, 0.0, 0.0]);
+                                self.cracks(px, py, 3, (0.8, 2.0), 0.04);
+                                self.shake = self.shake.max(0.28);
+                            }
+                            GREEN_SHELL => {
+                                self.mark(1, px, py, [0.85, 0.85], 0.0, [0.0; 4]);
+                                self.cracks(px, py, 4, (0.8, 1.8), 0.035);
+                                self.sparks(px, py, 4, 10.0, [0.2, 0.95, 0.3, 1.0]);
+                            }
+                            BOOMERANG => {
+                                let a = p.vel[1].atan2(p.vel[0]);
+                                self.mark(9, px, py, [0.7, 0.14], a, [0.06, 0.32, 0.0, 0.0]);
+                                self.sparks(px, py, 3, 8.0, [0.2, 0.7, 1.0, 1.0]);
+                            }
+                            PIKACHU => {
+                                let ba = self.rng.f() * TAU;
+                                self.mark(23, px, py, [1.6, 0.45], ba, [1.0, 0.92, 0.15, 1.0]);
+                                self.mark(3, px, py, [0.55, 0.55], 0.0, [1.0, 0.0, 0.0, 0.0]);
+                                self.sparks(px, py, 8, 16.0, [1.0, 0.92, 0.15, 1.0]);
+                                self.zap = ([px, py], 0.8);
+                                self.play(Sfx::PikaZap, 0.65, px);
+                            }
+                            SONIC => {
+                                self.mark(9, px, py, [0.9, 0.2], p.vel[1].atan2(p.vel[0]), [0.08, 0.25, 0.0, 0.0]);
+                                self.sparks(px, py, 8, 15.0, [1.0, 0.85, 0.10, 1.0]);
+                                if self.rng.f() < 0.35 { self.play(Sfx::SonicRing, 0.65, px); }
+                            }
+                            PAC_MAN => {
+                                let dx = self.last[0] - px;
+                                let dy = self.last[1] - py;
+                                let dist = dx.hypot(dy).max(1.0);
+                                p.vel[0] += (dx / dist * 14.0 - p.vel[0]) * 0.25;
+                                p.vel[1] += (dy / dist * 14.0 - p.vel[1]) * 0.25;
+                                self.mark(18, px, py, [1.05, 1.05], 0.0, [0.0, 0.0, 0.0, 4.0]);
+                                self.play(Sfx::PacChomp, 0.6, px);
+                            }
+                            SACKBOY => {
+                                // Sackboy joyfully places LittleBigPlanet Popit stickers (0..4) AND 3D craft props (5..7: cardboard, pink sponge, bolted wood)!
+                                let item = self.rng.below(8);
+                                let col = match item {
+                                    0 => [0.95, 0.14, 0.34], // crimson felt heart
+                                    1 => [1.00, 0.82, 0.10], // golden star
+                                    3 => [1.00, 0.86, 0.12], // smiley badge
+                                    5 => [0.68, 0.49, 0.30], // cardboard prop
+                                    6 => [0.96, 0.34, 0.64], // pink sponge prop
+                                    7 => [0.76, 0.54, 0.28], // bolted wood plank prop
+                                    _ => PAINTS[self.rng.below(PAINTS.len())],
+                                };
+                                let rot = self.rng.s() * 0.45;
+                                let sz = if item >= 5 { self.rng.range(1.45, 1.95) } else { self.rng.range(1.15, 1.55) };
+                                self.mark(24, px, py, [sz, sz], rot, [col[0], col[1], col[2], item as f32]);
+                                self.play(if item >= 5 { Sfx::Stamp } else { Sfx::StickerPop }, 0.82, px);
+                                self.sparks(px, py, 8, 12.0, [col[0], col[1], col[2], 1.0]);
+                            }
+                            FIREWORK => {
+                                self.sparks(px, py, 4, 8.0, [1.0, 0.7, 0.2, 1.0]);
+                            }
+                            _ => {}
+                        }
+                    }
+                    let tetris_floor = if tool == TETROMINO {
+                        let cell = 0.9 * u;
+                        let col = p.roll[0].round() as isize;
+                        let shape = (p.roll[1].round() as usize) % 5;
+                        let cells: &[(isize, u16)] = match shape {
+                            0 => &[(-1, 0), (0, 0), (1, 0), (0, 1)],  // T
+                            1 => &[(0, 0), (1, 0), (0, 1), (1, 1)],   // O
+                            2 => &[(-1, 0), (0, 0), (1, 0), (2, 0)],  // I
+                            3 => &[(-1, 0), (0, 0), (1, 0), (1, 1)],  // L
+                            _ => &[(-1, 0), (0, 0), (1, 0), (-1, 1)], // J
+                        };
+                        let base_h = cells
+                            .iter()
+                            .filter_map(|&(dx, _)| usize::try_from(col + dx).ok().and_then(|c| self.tetris_heights.get(c).copied()))
+                            .max()
+                            .unwrap_or(0);
+                        (self.h - (0.5 + base_h as f32) * cell).max(cell)
+                    } else {
+                        self.h - 0.8 * u
+                    };
+                    gone = match tool {
+                        BOOMERANG => p.age >= max_age,
+                        TETROMINO => p.age >= max_age || p.pos[1] >= tetris_floor,
+                        _ => p.age >= max_age || p.pos[0] > self.w + 3.0 * u || p.pos[1] > self.h + 2.0 * u || p.pos[1] < -2.0 * u,
+                    };
+                    if tool == TETROMINO && gone {
+                        p.pos[1] = tetris_floor;
+                    }
                 }
                 PropKind::Ball => {
                     let v = p.vel[0].hypot(p.vel[1]);
@@ -725,7 +1382,42 @@ impl Sim {
                         p.pos[k] += p.vel[k] * u * dt;
                         p.roll[k] += p.vel[k] / 1.05 * dt;
                     }
+                    if let Some((out, nv)) = self.portal_exit(p.pos, p.vel) {
+                        p.pos = out;
+                        p.vel = nv;
+                        self.play(Sfx::Portal, 0.85, out[0]);
+                        self.sparks(out[0], out[1], 12, 14.0, [1.0, 0.55, 0.15, 1.0]);
+                    }
                     p.travelled += v * dt;
+                    // Check bowling ball collisions against standing bowling pins!
+                    let mut hit_any = false;
+                    let mut remaining = 0usize;
+                    for j in 0..self.props.len() {
+                        if let PropKind::Pin { knocked: false } = self.props[j].kind {
+                            let d = (self.props[j].pos[0] - p.pos[0]).hypot(self.props[j].pos[1] - p.pos[1]);
+                            if d < 1.95 * u {
+                                hit_any = true;
+                                self.props[j].kind = PropKind::Pin { knocked: true };
+                                self.props[j].age = 0.0;
+                                let dir = (self.props[j].pos[1] - p.pos[1]).atan2(self.props[j].pos[0] - p.pos[0]);
+                                let spd = (v * 0.85).clamp(14.0, 34.0);
+                                self.props[j].vel = [dir.cos() * spd + self.rng.s() * 6.0, dir.sin() * spd - 10.0];
+                                self.props[j].roll = [0.0, self.rng.s() * 14.0];
+                            } else {
+                                remaining += 1;
+                            }
+                        }
+                    }
+                    if hit_any {
+                        self.play(Sfx::Pins, 1.0, p.pos[0]);
+                        self.shake = self.shake.max(0.35);
+                        if remaining == 0 {
+                            self.play(Sfx::Strike, 1.0, self.w * 0.5);
+                            for k in 0..5 {
+                                self.sparks(self.w * (0.25 + 0.12 * k as f32), self.h * 0.25, 16, 22.0, [1.0, 0.88, 0.15, 1.0]);
+                            }
+                        }
+                    }
                     if p.travelled > 0.55 && !slow {
                         p.travelled = 0.0;
                         let r = self.rng.range(0.55, 0.8);
@@ -761,8 +1453,77 @@ impl Sim {
             }
             if gone {
                 self.props.swap_remove(i);
-                if p.kind == PropKind::Duck {
-                    self.explode(p.pos[0], p.pos[1]);
+                match p.kind {
+                    PropKind::Duck => self.explode(p.pos[0], p.pos[1], true),
+                    PropKind::Timed(tool) => {
+                        self.explode(p.pos[0], p.pos[1], false);
+                        if tool == CREEPER {
+                            // Minecraft square crater blocks!
+                            for bx in -2..=2 {
+                                for by in -2..=2 {
+                                    if (bx * bx + by * by) <= 5 {
+                                        self.mark(18, p.pos[0] + bx as f32 * 0.9 * u, p.pos[1] + by as f32 * 0.9 * u, [0.48, 0.48], 0.0, [0.08, 0.08, 0.09, 3.0]);
+                                    }
+                                }
+                            }
+                        } else if tool == HOLY_GRENADE {
+                            let mut g = self.spawn(Kind::Glow, [p.pos[0], p.pos[1], 0.6], 0.5, 8.0);
+                            g.color = [1.0, 0.92, 0.45, 1.0];
+                            self.push(g);
+                            self.cracks(p.pos[0], p.pos[1], 18, (3.5, 7.0), 0.07);
+                        }
+                    }
+                    PropKind::Rover(FIREWORK) => {
+                        let [px, py] = p.pos;
+                        self.play(Sfx::Boom, 0.85, px);
+                        for k in 0..4 {
+                            let col = PAINTS[self.rng.below(PAINTS.len())];
+                            let a = k as f32 * 1.57 + self.rng.f();
+                            self.mark(4, px + a.cos() * 1.2 * u, py + a.sin() * 1.2 * u, [1.4, 1.4], 0.0, [col[0], col[1], col[2], 1.0]);
+                            self.sparks(px, py, 16, 22.0, [col[0], col[1], col[2], 1.0]);
+                        }
+                    }
+                    PropKind::Rover(SNOWBALL) => {
+                        let [px, py] = p.pos;
+                        let r = 1.4 + p.roll[0] * 1.8;
+                        self.play(Sfx::SnowThump, 0.9, px);
+                        self.mark(17, px, py, [r, r], 0.0, [0.0; 4]);
+                        self.sparks(px, py, 22, 16.0, [0.92, 0.97, 1.0, 1.0]);
+                    }
+                    PropKind::Rover(TETROMINO) => {
+                        let cell = 0.9 * u;
+                        let col = p.roll[0].round() as isize;
+                        let shape = (p.roll[1].round() as usize) % 5;
+                        let (cells, col_rgb): (&[(isize, u16)], [f32; 3]) = match shape {
+                            0 => (&[(-1, 0), (0, 0), (1, 0), (0, 1)], [0.62, 0.12, 0.96]),  // T purple
+                            1 => (&[(0, 0), (1, 0), (0, 1), (1, 1)], [1.00, 0.86, 0.08]),   // O yellow
+                            2 => (&[(-1, 0), (0, 0), (1, 0), (2, 0)], [0.08, 0.88, 0.98]),  // I cyan
+                            3 => (&[(-1, 0), (0, 0), (1, 0), (1, 1)], [1.00, 0.52, 0.06]),  // L orange
+                            _ => (&[(-1, 0), (0, 0), (1, 0), (-1, 1)], [0.10, 0.34, 0.98]), // J blue
+                        };
+                        let base_h = cells
+                            .iter()
+                            .filter_map(|&(dx, _)| usize::try_from(col + dx).ok().and_then(|c| self.tetris_heights.get(c).copied()))
+                            .max()
+                            .unwrap_or(0);
+                        for &(dx, dy) in cells {
+                            if let Ok(c) = usize::try_from(col + dx)
+                                && c < self.tetris_heights.len()
+                            {
+                                let row = base_h + dy;
+                                self.tetris_heights[c] = self.tetris_heights[c].max(row + 1);
+                                let bx = (c as f32 + 0.5) * cell;
+                                let by = self.h - (0.5 + row as f32) * cell;
+                                if by >= -cell {
+                                    self.mark(18, bx, by, [0.45, 0.45], 0.0, [col_rgb[0], col_rgb[1], col_rgb[2], 3.0]);
+                                    self.kill_termites(bx, by, 0.7);
+                                }
+                            }
+                        }
+                        self.play(Sfx::TetrisDrop, 0.85, p.pos[0]);
+                        self.shake = self.shake.max(0.25);
+                    }
+                    _ => {}
                 }
             } else {
                 self.props[i] = p;
@@ -810,12 +1571,37 @@ impl Sim {
                     i += 1;
                 }
             }
+            // Pull active props toward the black hole as well
+            let mut pi = 0;
+            while pi < self.props.len() {
+                let d = [x - self.props[pi].pos[0], y - self.props[pi].pos[1]];
+                let r = (d[0].hypot(d[1]) / u).max(0.25);
+                if matches!(self.props[pi].kind, PropKind::Ball | PropKind::Rover(_) | PropKind::Pin { .. }) {
+                    let pull = (18.0 * self.hole / (r * r + 1.0)).min(16.0) * dt;
+                    if let PropKind::Pin { knocked: false } = self.props[pi].kind {
+                        if r < self.hole * 2.5 {
+                            self.props[pi].kind = PropKind::Pin { knocked: true };
+                            self.props[pi].age = 0.0;
+                        }
+                    }
+                    self.props[pi].vel[0] += d[0] / (r * u) * pull;
+                    self.props[pi].vel[1] += d[1] / (r * u) * pull;
+                    if r < self.hole * 0.75 {
+                        self.props.swap_remove(pi);
+                        continue;
+                    }
+                }
+                pi += 1;
+            }
         } else if self.hole > 0.0 {
             let before = self.hole;
+            if before == self.hole_radius {
+                self.play(Sfx::Collapse, 0.9, self.hole_at[0]);
+            }
             self.hole = (self.hole - dt * 9.0).max(0.0);
             if self.hole == 0.0 {
                 let [x, y] = self.hole_at;
-                let r = self.target[0]; // radius when the button was released
+                let r = self.hole_radius;
                 self.mark(11, x, y, [r * 1.7, r * 1.7], 0.0, [0.0; 4]);
                 self.tint(x, y, r * 1.1, Some(0.0), 1.0);
                 self.cracks(x, y, 9, (r * 1.2, r * 2.0), 0.045);
@@ -827,8 +1613,6 @@ impl Sim {
                     let s = self.rng.range(0.1, 0.3);
                     self.debris(Kind::Shard, x, y, s);
                 }
-            } else if before == self.target[0] {
-                self.play(Sfx::Collapse, 0.9, self.hole_at[0]);
             }
             self.particles.retain(|p| p.flag != 1 || p.kind != Kind::Shard);
         }
@@ -848,7 +1632,7 @@ impl Sim {
                     }
                 }
             }
-            self.lift = if self.tool == ANVIL { 1.6 + 0.1 * (self.time * 2.0).sin() } else { 0.0 };
+            self.lift = if matches!(self.tool, ANVIL | PIANO | METEORITE) { 1.8 + 0.1 * (self.time * 2.0).sin() } else { 0.0 };
             self.press = 0.0;
             self.hand = [0.0; 2];
             return;
@@ -859,6 +1643,49 @@ impl Sim {
         let [tx, ty] = self.target;
         let ease = |a: f32, b: f32| { let k = ((t - a) / (b - a)).clamp(0.0, 1.0); k * k * (3.0 - 2.0 * k) };
         match self.tool {
+            METEORITE => {
+                const FALL: f32 = 0.20;
+                self.lift = if t < FALL { 9.5 * (1.0 - (t / FALL).powi(2)) } else { 1.8 * ease(0.55, 0.95) };
+                let back = ease(0.55, 0.95);
+                self.hand = [(tx - x) * (1.0 - back), (ty - y) * (1.0 - back)];
+                if hit(FALL) {
+                    self.explode(tx, ty, false);
+                    for _ in 0..10 {
+                        let (ox, oy, life) = (self.rng.s() * 1.5 * u, self.rng.s() * 1.5 * u, self.rng.range(1.2, 2.6));
+                        let mut f = self.spawn(Kind::Fire, [tx + ox, ty + oy, 0.6], life, 0.85);
+                        f.flag = 1;
+                        self.push(f);
+                    }
+                }
+                if t > 0.95 {
+                    self.gesture = None;
+                }
+            }
+            PIANO => {
+                const FALL: f32 = 0.22;
+                self.lift = if t < FALL { 9.5 * (1.0 - (t / FALL).powi(2)) } else { 1.8 * ease(0.65, 1.1) };
+                let back = ease(0.65, 1.1);
+                self.hand = [(tx - x) * (1.0 - back), (ty - y) * (1.0 - back)];
+                if hit(FALL) {
+                    self.play(Sfx::PianoCrash, 1.0, tx);
+                    self.shake = 1.0;
+                    self.kill_termites(tx, ty, 3.8);
+                    self.mark(15, tx, ty, [3.4, 2.7], 0.0, [0.65, 0.55, 0.0, 0.0]);
+                    self.cracks(tx, ty, 16, (2.5, 5.8), 0.065);
+                    self.tint(tx, ty, 2.4, Some(0.10), 0.75);
+                    for i in 0..28 {
+                        let (ox, sz) = (self.rng.s() * 2.2 * u, self.rng.range(0.14, 0.34));
+                        let mut p = self.spawn(Kind::Shard, [tx + ox, ty, 0.8], 5.5, sz);
+                        p.vel = [self.rng.s() * 20.0, -self.rng.range(7.0, 20.0), 3.5];
+                        p.spin = self.rng.s() * 14.0;
+                        p.color = if i % 3 == 0 { [0.04, 0.04, 0.05, 1.0] } else { [0.97, 0.97, 0.95, 1.0] };
+                        self.push(p);
+                    }
+                }
+                if t > 1.1 {
+                    self.gesture = None;
+                }
+            }
             ANVIL => {
                 const FALL: f32 = 0.16;
                 self.lift = if t < FALL { 7.0 * (1.0 - (t / FALL).powi(2)) } else { 1.6 * ease(0.5, 0.95) };
@@ -969,20 +1796,30 @@ impl Sim {
         let a = self.shake * self.shake * 0.45 * self.u;
         [(self.time * 97.0).sin() * a, (self.time * 83.0).cos() * a]
     }
-    /// Image distortion around the black hole or the magnet, see `Frame::warp`.
+    /// Image distortion around the black hole (1), magnet (2), or clean suction pinch (3).
     pub fn warp(&self, mouse: [f32; 2]) -> [f32; 4] {
         if self.hole > 0.0 {
             [self.hole_at[0], self.hole_at[1], self.hole * self.u, 1.0]
         } else if self.tool == MAGNET && self.press > 0.01 {
             [mouse[0], mouse[1], self.press * 4.2 * self.u, 2.0]
+        } else if self.tool == PLUNGER && self.gesture.is_some() {
+            [self.target[0], self.target[1], 2.2 * self.u, 3.0]
+        } else if matches!(self.tool, KIRBY | VACUUM) && self.press > 0.01 {
+            [mouse[0], mouse[1], self.press * 2.2 * self.u, 3.0]
         } else {
             [0.0; 4]
         }
     }
 
-    fn use_tool(&mut self, dt: f32, input: Input) {
+    fn use_tool(&mut self, dt: f32, mut input: Input) {
         let [x, y] = input.mouse;
         let u = self.u;
+        if self.ignore_held {
+            if !input.left {
+                self.ignore_held = false;
+            }
+            input.left = false;
+        }
         let click = input.left && !self.was_left;
         let release = !input.left && self.was_left;
         if click {
@@ -1002,7 +1839,20 @@ impl Sim {
             }
         }
         match self.tool {
-            ANVIL | PIE | PAW => self.gestures(dt, x, y, click),
+            ANVIL | PIANO | METEORITE | PAW => self.gestures(dt, x, y, click),
+            PIE if click && self.props.len() < 24 => {
+                self.play(Sfx::Whoosh, 0.8, x);
+                let sx = x + 3.2 * u;
+                let sy = y + 3.4 * u;
+                self.props.push(Prop {
+                    kind: PropKind::Lob { tool: PIE },
+                    pos: [sx, sy],
+                    vel: [(x - sx) / u / 0.36, (y - sy) / u / 0.36],
+                    age: 0.0,
+                    roll: [0.0; 2],
+                    travelled: 0.0,
+                });
+            }
             BLACK_HOLE => {
                 if click && self.hole == 0.0 {
                     self.hole_open = true;
@@ -1010,10 +1860,10 @@ impl Sim {
                 }
                 if !input.left && self.hole_open {
                     self.hole_open = false;
-                    self.target[0] = self.hole;
+                    self.hole_radius = self.hole;
                 }
             }
-            DUCK if click && self.props.len() < 16 => {
+            DUCK if click && self.non_pin_props() < 16 => {
                 self.play(Sfx::Squeak, 0.7, x);
                 self.props.push(Prop { kind: PropKind::Duck, pos: [x, y], vel: [0.0; 2], age: 0.0, roll: [0.0; 2], travelled: 0.0 });
             }
@@ -1105,14 +1955,19 @@ impl Sim {
             }
             BOWLING => {
                 self.hidden = self.cooldown > 0.0;
-                if click && self.cooldown <= 0.0 && self.props.len() < 16 {
+                if click && self.cooldown <= 0.0 && self.props.len() < 28 {
+                    if !self.props.iter().any(|p| matches!(p.kind, PropKind::Pin { knocked: false })) {
+                        self.rack_pins();
+                    }
                     self.cooldown = 0.6;
                     self.hidden = true;
                     let mut v = self.speed;
                     let n = v[0].hypot(v[1]);
                     if n < 6.0 {
-                        let a = self.rng.f() * TAU;
-                        v = [a.cos() * 22.0, a.sin() * 16.0];
+                        let dx = self.w * 0.5 - x;
+                        let dy = self.h * 0.25 - y;
+                        let d = dx.hypot(dy).max(1.0);
+                        v = [dx / d * 26.0, dy / d * 26.0];
                     } else {
                         let k = n.clamp(18.0, 42.0) / n;
                         v = [v[0] * k, v[1] * k];
@@ -1254,9 +2109,9 @@ impl Sim {
                         let (s, a) = (self.rng.range(0.75, 1.05), self.rng.f() * TAU);
                         self.mark(5, hx, hy, [s, s], a, [0.0; 4]);
                         self.tint(hx, hy, 0.6, Some(0.02), 0.7);
-                        let mut b = self.spawn(Kind::Beam, [x + 0.42 * u, y + 0.42 * u, 0.5], 0.10, 0.6);
+                        let mut b = self.spawn(Kind::Beam, [x + 0.42 * u, y + 0.42 * u, 0.5], 0.10, 0.45);
                         b.rot = PI / 4.0;
-                        b.color = [0.65, 0.2, 1.0, 0.95];
+                        b.color = [0.65, 0.2, 1.0, 4.2];
                         self.push(b);
                         let mut g = self.spawn(Kind::Glow, [x, y, 0.2], 0.16, 2.2);
                         g.color = [0.7, 0.3, 1.0, 1.0];
@@ -1298,8 +2153,23 @@ impl Sim {
                     let k = i as f32 / n as f32;
                     let s = self.rng.range(1.35, 1.65);
                     let a = self.rng.f() * TAU;
-                    self.mark(10, lx + (x - lx) * k, ly + (y - ly) * k, [s, s], a, [0.0; 4]);
-                    self.tint(lx + (x - lx) * k, ly + (y - ly) * k, 1.1, None, 1.0);
+                    let wx = lx + (x - lx) * k;
+                    let wy = ly + (y - ly) * k;
+                    self.mark(10, wx, wy, [s, s], a, [0.0; 4]);
+                    self.tint(wx, wy, 1.1, None, 1.0);
+                    // Washing clears stacked Tetris heights in the washed columns
+                    let cell = 0.9 * u;
+                    let col = (wx / cell) as isize;
+                    for dc in -1..=1 {
+                        if let Ok(c) = usize::try_from(col + dc)
+                            && c < self.tetris_heights.len()
+                        {
+                            let h_row = ((self.h - wy) / cell).max(0.0) as u16;
+                            if h_row < self.tetris_heights[c] {
+                                self.tetris_heights[c] = h_row;
+                            }
+                        }
+                    }
                 }
                 for _ in 0..first + self.ticks(dt, 0.006) {
                     let (mx, my) = (x + 1.1 * u, y + 1.1 * u);
@@ -1318,6 +2188,590 @@ impl Sim {
                         p.rot = p.vel[1].atan2(p.vel[0]);
                         self.push(p);
                     }
+                }
+            }
+            _ => self.use_new_tool(dt, input, click, release, first),
+        }
+    }
+
+    /// Unique effects for the 62 new tools (18..80).
+    fn use_new_tool(&mut self, dt: f32, input: Input, click: bool, release: bool, first: usize) {
+        let [x, y] = input.mouse;
+        let u = self.u;
+        match self.tool {
+            AXE if click => {
+                self.press = 0.85;
+                self.kill_termites(x, y, 2.0);
+                self.play(Sfx::Slash, 1.0, x);
+                let a = -0.65 + self.rng.s() * 0.25;
+                self.mark(9, x, y, [3.0, 0.20], a, [0.12, 0.50, 0.0, 0.0]);
+                self.cracks(x, y, 5, (1.4, 3.0), 0.042);
+                for _ in 0..18 { let s = self.rng.range(0.10, 0.28); self.debris(Kind::Splinter, x, y, s); }
+            }
+            FRYING_PAN if click => {
+                self.press = 0.9;
+                self.kill_termites(x, y, 2.6);
+                self.play(Sfx::Clang, 0.95, x);
+                self.shake = self.shake.max(0.45);
+                self.mark(15, x, y, [2.2, 2.2], 0.0, [0.46, 0.35, 0.0, 0.0]);
+                self.cracks(x, y, 8, (1.4, 3.0), 0.045);
+            }
+            BOXING_GLOVE if click => {
+                self.press = 1.0;
+                self.kill_termites(x, y, 2.4);
+                self.play(Sfx::Punch, 1.0, x);
+                self.shake = self.shake.max(0.65);
+                self.mark(15, x, y, [2.5, 2.1], 0.0, [0.58, 0.28, 0.0, 0.0]);
+                self.cracks(x, y, 10, (1.6, 3.8), 0.05);
+            }
+            FLY_SWATTER if click => {
+                self.press = 1.0;
+                self.kill_termites(x, y, 3.4);
+                self.play(Sfx::Swat, 0.95, x);
+                let a = self.rng.s() * 0.2;
+                self.mark(20, x, y, [1.65, 1.45], a, [0.10, 0.38, 0.65, 0.0]);
+            }
+            EGG => {
+                self.hidden = self.cooldown > 0.0;
+                if click && self.cooldown <= 0.0 && self.props.len() < 24 {
+                    self.cooldown = 0.24;
+                    self.hidden = true;
+                    self.play(Sfx::Whoosh, 0.78, x);
+                    let sx = x + 3.0 * u;
+                    let sy = y + 3.2 * u;
+                    self.props.push(Prop {
+                        kind: PropKind::Lob { tool: EGG },
+                        pos: [sx, sy],
+                        vel: [(x - sx) / u / 0.36, (y - sy) / u / 0.36],
+                        age: 0.0,
+                        roll: [0.0; 2],
+                        travelled: 0.0,
+                    });
+                }
+            }
+            SNOWBALL if click && self.props.len() < 24 => {
+                self.play(Sfx::SnowThump, 0.85, x);
+                let mut v = self.speed;
+                let n = v[0].hypot(v[1]);
+                if n < 5.0 {
+                    let a = self.rng.f() * TAU;
+                    v = [a.cos() * 14.0, a.sin() * 12.0];
+                } else {
+                    let k = n.clamp(12.0, 26.0) / n;
+                    v = [v[0] * k, v[1] * k];
+                }
+                self.props.push(Prop { kind: PropKind::Rover(SNOWBALL), pos: [x, y], vel: v, age: 0.0, roll: [0.0; 2], travelled: 0.0 });
+                self.mark(17, x, y, [1.4, 1.4], 0.0, [0.0; 4]);
+            }
+            KATANA | SCISSORS if input.left => {
+                let [lx, ly] = self.last;
+                let d = (x - lx).hypot(y - ly);
+                if click || d > 1.0 {
+                    if click {
+                        self.play(if self.tool == KATANA { Sfx::Slash } else { Sfx::Snip }, 0.9, x);
+                    }
+                    self.kill_termites(x, y, 1.5);
+                    let w = if self.tool == KATANA { 0.035 } else { 0.060 };
+                    self.mark(9, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.18, 0.16], (y - ly).atan2(x - lx), [w, 0.45, 0.0, 0.0]);
+                    self.sparks(x, y, 4, 10.0, [0.9, 0.95, 1.0, 1.0]);
+                }
+            }
+            DRILL if input.left => {
+                self.hold(Loop::Drill, 0.80, x);
+                for _ in 0..first + self.ticks(dt, 0.09) {
+                    self.kill_termites(x, y, 1.2);
+                    let (ox, oy, a) = (self.rng.s() * 0.12 * u, self.rng.s() * 0.12 * u, self.rng.f() * TAU);
+                    self.mark(2, x + ox, y + oy, [0.85, 0.85], a, [0.0; 4]);
+                    for _ in 0..6 { let s = self.rng.range(0.06, 0.16); self.debris(Kind::Splinter, x, y, s); }
+                }
+            }
+            MAGNIFIER if input.left => {
+                self.hold(Loop::Fire, 0.45, x);
+                for _ in 0..first + self.ticks(dt, 0.05) {
+                    self.kill_termites(x, y, 1.0);
+                    let a = self.rng.f() * TAU;
+                    self.mark(3, x, y, [0.50, 0.50], a, [1.0, 0.0, 0.0, 0.0]);
+                    self.sparks(x, y, 3, 6.0, [1.0, 0.90, 0.30, 1.0]);
+                }
+            }
+            SPRAY_PAINT if input.left => {
+                self.hold(Loop::Spray, 0.65, x);
+                if click { self.motif = (self.motif + 1) % PAINTS.len(); self.play(Sfx::PaintShot, 0.5, x); }
+                for _ in 0..first + self.ticks(dt, 0.025) {
+                    let c = PAINTS[self.motif];
+                    let (ox, oy, r) = (self.rng.s() * 0.4 * u, self.rng.s() * 0.4 * u, self.rng.range(1.1, 1.7));
+                    self.mark(22, x + ox, y + oy, [r, r], 0.0, [c[0], c[1], c[2], 0.0]);
+                }
+            }
+            PAINT_ROLLER if input.left => {
+                self.hold(Loop::Rub, 0.50, x);
+                if click { self.motif = (self.motif + 1) % PAINTS.len(); }
+                let [lx, ly] = self.last;
+                let d = (x - lx).hypot(y - ly);
+                if click || d > 1.5 {
+                    let c = PAINTS[self.motif];
+                    let a = if d > 1.5 { (y - ly).atan2(x - lx) } else { 0.0 };
+                    self.mark(22, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.55, 1.55], a, [c[0], c[1], c[2], 1.0]);
+                }
+            }
+            RAINBOW_PEN if input.left => {
+                self.hold(Loop::Sparkle, 0.55, x);
+                for _ in 0..first + self.ticks(dt, 0.018) {
+                    let t = self.time * 1.4;
+                    let c = [(t * 6.28).sin() * 0.48 + 0.5, ((t + 0.33) * 6.28).sin() * 0.48 + 0.5, ((t + 0.66) * 6.28).sin() * 0.48 + 0.5];
+                    self.mark(20, x, y, [0.46, 0.46], 0.0, [c[0], c[1], c[2], 2.0]);
+                }
+            }
+            KETCHUP if input.left => {
+                if click { self.play(Sfx::Splat, 0.7, x); }
+                for _ in 0..first + self.ticks(dt, 0.05) {
+                    let (r, ox, oy, a) = (self.rng.range(0.65, 1.25), self.rng.s() * 0.4 * u, self.rng.s() * 0.4 * u, self.rng.f() * TAU);
+                    self.mark(20, x + ox, y + oy, [r, r], a, [0.78, 0.04, 0.03, 2.0]);
+                    if self.rng.f() < 0.35 {
+                        let life = self.rng.range(1.0, 2.4);
+                        let mut d = self.spawn(Kind::Drip, [x + ox, y + oy, 0.12], life, 0.14);
+                        d.vel = [0.0, self.rng.range(1.2, 3.2), 0.0];
+                        d.color = [0.78, 0.04, 0.03, 1.0];
+                        d.flag = 1;
+                        self.push(d);
+                    }
+                }
+            }
+            ACID | SLIME_BUCKET if input.left => {
+                if click { self.play(Sfx::Splat, 0.8, x); }
+                for _ in 0..first + self.ticks(dt, 0.07) {
+                    self.kill_termites(x, y, 1.8);
+                    let r = if self.tool == SLIME_BUCKET { 1.85 } else { 1.1 };
+                    let kind = if self.tool == ACID { 19 } else { 20 };
+                    let (ox, oy, a) = (self.rng.s() * 0.4 * u, self.rng.s() * 0.4 * u, self.rng.f() * TAU);
+                    self.mark(kind, x + ox, y + oy, [r, r], a, [0.18, 0.92, 0.14, 2.0]);
+                    self.sparks(x, y, 4, 7.0, [0.25, 1.0, 0.2, 1.0]);
+                    if self.rng.f() < 0.45 {
+                        let life = self.rng.range(1.2, 2.6);
+                        let mut d = self.spawn(Kind::Drip, [x + ox, y + oy, 0.12], life, 0.15);
+                        d.vel = [0.0, self.rng.range(1.0, 2.8), 0.0];
+                        d.color = [0.18, 0.92, 0.14, 1.0];
+                        d.flag = 1;
+                        self.push(d);
+                    }
+                }
+            }
+            FREEZE_RAY if input.left => {
+                self.hold(Loop::Freeze, 0.72, x);
+                self.firing = 1.0;
+                for _ in 0..first + self.ticks(dt, 0.045) {
+                    self.kill_termites(x, y, 1.8);
+                    let (r, ox, oy, a) = (self.rng.range(1.1, 1.8), self.rng.s() * 0.5 * u, self.rng.s() * 0.5 * u, self.rng.f() * TAU);
+                    self.mark(17, x + ox, y + oy, [r, r], a, [0.0; 4]);
+                    self.sparks(x, y, 5, 10.0, [0.65, 0.92, 1.0, 1.0]);
+                }
+            }
+            ERASER | VACUUM if input.left => {
+                let mode = if self.tool == ERASER { 0.0 } else { 1.0 };
+                if self.tool == ERASER {
+                    self.hold(Loop::Rub, 0.65, x);
+                }
+                if self.tool == VACUUM {
+                    self.hold(Loop::Vacuum, 0.75, x);
+                    for t in &mut self.termites {
+                        let (dx, dy) = (x - t.pos[0], y - t.pos[1]);
+                        let dist = dx.hypot(dy).max(1.0);
+                        if dist < 6.0 * u {
+                            t.pos[0] += dx / dist * 14.0 * u * dt;
+                            t.pos[1] += dy / dist * 14.0 * u * dt;
+                        }
+                    }
+                }
+                for _ in 0..first + self.ticks(dt, 0.035) {
+                    self.kill_termites(x, y, 1.8);
+                    let r = if self.tool == VACUUM { 1.55 } else { 1.15 };
+                    self.mark(18, x, y, [r, r], 0.0, [0.0, 0.0, 0.0, mode]);
+                }
+            }
+            BOWLING_PIN if click => {
+                self.mark(1, x, y, [0.5, 0.5], 0.0, [0.0; 4]);
+            }
+            LIPSTICK if click => {
+                self.press = 0.9;
+                self.play(Sfx::Kiss, 0.85, x);
+                let a = self.rng.s() * 0.45;
+                self.mark(20, x, y, [1.5, 1.1], a, [0.88, 0.06, 0.24, 1.0]);
+            }
+            SHOTGUN if click => {
+                self.firing = 1.0;
+                self.play(Sfx::Shotgun, 1.0, x);
+                self.shake = self.shake.max(0.5);
+                self.kill_termites(x, y, 3.0);
+                for _ in 0..11 {
+                    let (a, d, rot) = (self.rng.f() * TAU, self.rng.f() * 2.4 * u, self.rng.f() * TAU);
+                    self.mark(2, x + a.cos() * d, y + a.sin() * d, [0.60, 0.60], rot, [0.0; 4]);
+                    let s = self.rng.range(0.08, 0.2);
+                    self.debris(Kind::Shard, x + a.cos() * d, y + a.sin() * d, s);
+                }
+                let mut c = self.spawn(Kind::Shell, [x + 2.8 * u, y + 2.0 * u, 1.6], 6.0, 0.36);
+                c.vel = [self.rng.f() / TICK, -self.rng.f() / TICK - 4.0, 3.0];
+                c.spin = self.rng.s() * 20.0;
+                self.push(c);
+                let mut f = self.spawn(Kind::Flash, [x, y, 1.0], 0.1, 2.4);
+                f.rot = self.rng.f() * TAU;
+                self.push(f);
+            }
+            NAIL_GUN if input.left => {
+                for _ in 0..first + self.ticks(dt, 0.13) {
+                    self.play(Sfx::NailShot, 0.9, x);
+                    self.kill_termites(x, y, 1.3);
+                    let (ox, oy) = (self.rng.s() * 0.12 * u, self.rng.s() * 0.12 * u);
+                    self.mark(21, x + ox, y + oy, [0.46, 0.46], 0.0, [0.0; 4]);
+                    self.sparks(x, y, 6, 10.0, [0.85, 0.88, 0.95, 1.0]);
+                }
+            }
+            LIGHTNING_WAND if input.left => {
+                self.firing = 1.0;
+                for _ in 0..first + self.ticks(dt, 0.10) {
+                    self.play(Sfx::Zap, 0.85, x);
+                    self.zap = ([x, y], 1.0);
+                    self.kill_termites(x, y, 2.5);
+                    for _ in 0..3 {
+                        let a = self.rng.f() * TAU;
+                        let len = self.rng.range(1.8, 3.8);
+                        self.mark(23, x + a.cos() * len * 0.45 * u, y + a.sin() * len * 0.45 * u, [len * 0.55, 0.50], a, [0.45, 0.85, 1.0, 1.0]);
+                    }
+                    self.mark(3, x, y, [0.65, 0.65], 0.0, [1.0, 0.0, 0.0, 0.0]);
+                    self.sparks(x, y, 14, 18.0, [0.65, 0.92, 1.0, 1.0]);
+                }
+            }
+            RED_BUTTON if click => {
+                self.press = 1.0;
+                self.play(Sfx::Siren, 0.95, x);
+                self.shake = 1.0;
+                for _ in 0..6 {
+                    let (ex, ey) = (self.rng.range(0.15, 0.85) * self.w, self.rng.range(0.15, 0.85) * self.h);
+                    self.explode(ex, ey, false);
+                }
+            }
+            BSOD_USB if click => {
+                self.press = 1.0;
+                self.play(Sfx::ErrorChime, 0.95, x);
+                self.zap = ([x, y], 1.0);
+                self.mark(18, x, y, [5.8, 3.6], 0.0, [0.0, 0.0, 0.0, 2.0]);
+            }
+            DYNAMITE | MONKEY_BOMB | TNT_CRATE | C4_BOMB | HOLY_GRENADE | CREEPER | SUPER_SHEEP if click && self.props.len() < 24 => {
+                match self.tool {
+                    C4_BOMB => self.play(Sfx::C4Beep, 0.95, x),
+                    HOLY_GRENADE => self.play(Sfx::HolyChoir, 1.0, x),
+                    CREEPER => self.play(Sfx::CreeperHiss, 0.95, x),
+                    MONKEY_BOMB => self.play(Sfx::CymbalClap, 0.9, x),
+                    SUPER_SHEEP => self.play(Sfx::SheepBaa, 0.95, x),
+                    DYNAMITE | TNT_CRATE => self.play(Sfx::FuseLight, 0.9, x),
+                    _ => self.play(Sfx::Drop, 0.8, x),
+                }
+                let v = if matches!(self.tool, SUPER_SHEEP | CREEPER) {
+                    let a = self.rng.f() * TAU;
+                    [a.cos() * 7.0, a.sin() * 7.0]
+                } else { [0.0; 2] };
+                self.props.push(Prop { kind: PropKind::Timed(self.tool), pos: [x, y], vel: v, age: 0.0, roll: [0.0; 2], travelled: 0.0 });
+                self.mark(3, x, y, [0.4, 0.4], 0.0, [0.5, 0.0, 0.0, 0.0]);
+                if self.tool == MONKEY_BOMB {
+                    // Spawn a swarm of 6 Call of Duty Zombies shambling toward the Monkey Bomb!
+                    self.play(Sfx::ZombieGroan, 0.95, x);
+                    for k in 0..6 {
+                        if self.props.len() >= 36 {
+                            break;
+                        }
+                        let ang = k as f32 * (TAU / 6.0) + self.rng.s() * 0.35;
+                        let dist = self.rng.range(6.5, 10.5) * u;
+                        let zx = (x + ang.cos() * dist).clamp(u, self.w - u);
+                        let zy = (y + ang.sin() * dist).clamp(u, self.h - u);
+                        let phase = self.rng.f() * TAU;
+                        self.props.push(Prop {
+                            kind: PropKind::Zombie,
+                            pos: [zx, zy],
+                            vel: [0.0; 2],
+                            age: 0.0,
+                            roll: [phase, 0.0],
+                            travelled: 0.0,
+                        });
+                    }
+                }
+            }
+            CHICKEN if click && self.non_pin_props() < 24 => {
+                self.play(Sfx::Cluck, 0.95, x);
+                let a = self.rng.f() * TAU;
+                let variant = [0.0f32, 0.5, 1.0][self.motif % 3];
+                self.motif += 1;
+                self.props.push(Prop {
+                    kind: PropKind::Rover(CHICKEN),
+                    pos: [x, y],
+                    vel: [a.cos() * 7.5, a.sin() * 6.5],
+                    age: 0.0,
+                    roll: [variant, 0.0],
+                    travelled: 0.0,
+                });
+            }
+            METEORITE if click => {
+                self.explode(x, y, false);
+                for _ in 0..10 {
+                    let (ox, oy, life) = (self.rng.s() * 1.5 * u, self.rng.s() * 1.5 * u, self.rng.range(1.2, 2.6));
+                    let mut f = self.spawn(Kind::Fire, [x + ox, y + oy, 0.6], life, 0.85);
+                    f.flag = 1;
+                    self.push(f);
+                }
+            }
+            STEAMROLLER | GREEN_SHELL | BOOMERANG | PIKACHU | SONIC | PAC_MAN | FIREWORK | TETROMINO if click && self.non_pin_props() < 24 => {
+                match self.tool {
+                    SONIC => self.play(Sfx::SonicRing, 0.85, x),
+                    PAC_MAN => self.play(Sfx::PacChomp, 0.8, x),
+                    PIKACHU => self.play(Sfx::PikaZap, 0.9, x),
+                    FIREWORK => self.play(Sfx::FlameBegin, 0.75, x),
+                    GREEN_SHELL => self.play(Sfx::ShellBonk, 0.85, x),
+                    BOOMERANG => self.play(Sfx::Whoosh, 0.85, x),
+                    TETROMINO => self.play(Sfx::TetrisDrop, 0.75, x),
+                    STEAMROLLER => self.play(Sfx::Punch, 0.8, x),
+                    _ => self.play(Sfx::Drop, 0.75, x),
+                }
+                let a = self.rng.f() * TAU;
+                let vel = match self.tool {
+                    STEAMROLLER => [14.0, 0.0],
+                    FIREWORK => [self.rng.s() * 4.0, -24.0],
+                    TETROMINO => [0.0, 4.0],
+                    BOOMERANG => [24.0, -10.0],
+                    PIKACHU => [a.cos() * 9.5, a.sin() * 8.0],
+                    SONIC => [a.cos() * 28.0, a.sin() * 22.0],
+                    _ => [a.cos() * 16.0, a.sin() * 14.0],
+                };
+                let (pos, roll) = if self.tool == TETROMINO {
+                    let cell = 0.9 * u;
+                    let max_col = self.tetris_heights.len().saturating_sub(3) as isize;
+                    let col = ((x / cell).floor() as isize).clamp(1, max_col.max(1));
+                    let shape = self.motif % 5;
+                    self.motif += 1;
+                    ([(col as f32 + 0.5) * cell, y], [col as f32, shape as f32])
+                } else {
+                    ([x, y], [0.0; 2])
+                };
+                self.props.push(Prop { kind: PropKind::Rover(self.tool), pos, vel, age: 0.0, roll, travelled: 0.0 });
+            }
+            RAY_GUN if input.left => {
+                if click || self.cooldown <= 0.0 {
+                    self.cooldown = 0.16;
+                    self.firing = 1.0;
+                    self.play(Sfx::RayGun, 0.95, x);
+                    self.kill_termites(x, y, 2.2);
+                    let a = self.rng.f() * TAU;
+                    self.mark(19, x, y, [1.5, 1.5], a, [0.15, 1.0, 0.25, 2.0]);
+                    let mut b = self.spawn(Kind::Beam, [x + 0.45 * u, y + 0.45 * u, 0.5], 0.12, 0.45);
+                    b.rot = PI / 4.0;
+                    b.color = [0.18, 1.0, 0.28, 4.2];
+                    self.push(b);
+                    self.sparks(x, y, 12, 16.0, [0.2, 1.0, 0.3, 1.0]);
+                }
+            }
+            THUNDERGUN if click => {
+                self.firing = 1.0;
+                self.play(Sfx::ThunderBoom, 1.0, x);
+                self.shake = 0.85;
+                self.kill_termites(x, y, 5.0);
+                self.mark(16, x, y, [2.4, 2.4], 0.0, [0.0; 4]);
+                self.cracks(x, y, 12, (2.2, 4.8), 0.055);
+                for _ in 0..32 { let s = self.rng.range(0.14, 0.36); self.debris(Kind::Shard, x, y, s); }
+            }
+            PORTAL_GUN if click => {
+                self.firing = 1.0;
+                self.play(Sfx::Portal, 0.9, x);
+                self.motif = (self.motif + 1) % 2;
+                self.portals[self.motif] = Some([x, y]);
+                let col = if self.motif == 0 { [0.08, 0.62, 1.0] } else { [1.0, 0.48, 0.06] };
+                self.mark(19, x, y, [2.2, 3.0], 0.0, [col[0], col[1], col[2], 0.0]);
+                self.sparks(x, y, 16, 14.0, [col[0], col[1], col[2], 1.0]);
+            }
+            GRAVITY_GUN if click => {
+                self.firing = 1.0;
+                self.play(Sfx::GravityPunt, 0.95, x);
+                self.shake = self.shake.max(0.35);
+                self.mark(16, x, y, [1.6, 1.6], 0.0, [0.0; 4]);
+                let mut c = self.spawn(Kind::Chunk, [x, y, 1.2], 5.0, 1.5);
+                c.vel = [self.rng.range(-12.0, 12.0), -14.0, 5.0];
+                c.color = [x, y, 1.5 * u, 1.0];
+                self.push(c);
+                self.sparks(x, y, 14, 15.0, [1.0, 0.55, 0.1, 1.0]);
+            }
+            TOOL_GUN if click => {
+                self.firing = 1.0;
+                self.play(Sfx::Zap, 0.85, x);
+                let mut b = self.spawn(Kind::Beam, [x + 0.5 * u, y + 0.5 * u, 0.5], 0.12, 0.45);
+                b.rot = PI / 4.0;
+                b.color = [0.20, 0.78, 1.0, 4.2];
+                self.push(b);
+                let col = PAINTS[self.rng.below(PAINTS.len())];
+                match self.rng.below(5) {
+                    0 => self.mark(4, x, y, [2.2, 2.2], 0.0, [col[0], col[1], col[2], 1.0]),
+                    1 => self.mark(18, x, y, [1.6, 1.6], 0.0, [col[0], col[1], col[2], 3.0]),
+                    2 => self.mark(19, x, y, [2.0, 2.0], 0.0, [0.2, 0.7, 1.0, 0.0]),
+                    3 => {
+                        if self.props.len() < 16 {
+                            self.props.push(Prop { kind: PropKind::Duck, pos: [x, y], vel: [0.0; 2], age: 0.0, roll: [0.0; 2], travelled: 0.0 });
+                        }
+                        self.mark(1, x, y, [0.8, 0.8], 0.0, [0.0; 4]);
+                    }
+                    _ => { self.explode(x, y, false); }
+                }
+            }
+            CROWBAR if click => {
+                self.press = 0.9;
+                self.play(Sfx::Clang, 0.95, x);
+                self.kill_termites(x, y, 2.0);
+                self.mark(16, x, y, [1.3, 1.3], 0.0, [0.0; 4]);
+                self.cracks(x, y, 6, (1.2, 2.6), 0.045);
+                for _ in 0..14 { let s = self.rng.range(0.10, 0.25); self.debris(Kind::Shard, x, y, s); }
+            }
+            LIGHTSABER | ENERGY_SWORD | BLADES_CHAOS => {
+                if matches!(self.tool, LIGHTSABER | ENERGY_SWORD) {
+                    self.hold(Loop::SaberHum, if input.left { 0.85 } else { 0.35 }, x);
+                }
+                if input.left {
+                    self.firing = 1.0;
+                    let [lx, ly] = self.last;
+                    let d = (x - lx).hypot(y - ly);
+                    if click || d > 1.0 {
+                        if click { self.play(Sfx::Lightsaber, 0.85, x); }
+                        self.kill_termites(x, y, 2.0);
+                        let a = (y - ly).atan2(x - lx);
+                        let col = if self.tool == BLADES_CHAOS { [1.0, 0.42, 0.06] } else { [0.15, 0.85, 1.0] };
+                        if self.tool == ENERGY_SWORD {
+                            let (px, py) = (-a.sin() * 0.21 * u, a.cos() * 0.21 * u);
+                            self.mark(23, (x + lx) / 2.0 + px, (y + ly) / 2.0 + py, [d / 2.0 / u + 0.35, 0.26], a, [col[0], col[1], col[2], 0.0]);
+                            self.mark(23, (x + lx) / 2.0 - px, (y + ly) / 2.0 - py, [d / 2.0 / u + 0.35, 0.26], a, [col[0], col[1], col[2], 0.0]);
+                        } else {
+                            self.mark(23, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.35, 0.30], a, [col[0], col[1], col[2], 0.0]);
+                        }
+                        self.sparks(x, y, 6, 14.0, [col[0], col[1], col[2], 1.0]);
+                    }
+                }
+            }
+            PIXEL_PICKAXE if click => {
+                self.press = 0.9;
+                self.play(Sfx::BlockBreak, 0.95, x);
+                self.kill_termites(x, y, 2.0);
+                let gx = (x / (1.1 * u)).round() * 1.1 * u;
+                let gy = (y / (1.1 * u)).round() * 1.1 * u;
+                self.mark(18, gx, gy, [0.56, 0.56], 0.0, [0.08, 0.08, 0.10, 3.0]);
+                self.sparks(gx, gy, 10, 12.0, [0.2, 0.88, 0.98, 1.0]);
+            }
+            GAUNTLET if click => {
+                self.press = 1.0;
+                self.play(Sfx::Collapse, 1.0, x);
+                self.shake = 0.75;
+                self.termites.truncate(self.termites.len() / 2);
+                for _ in 0..24 {
+                    let (dx, dy) = (self.rng.range(0.05, 0.95) * self.w, self.rng.range(0.05, 0.95) * self.h);
+                    self.mark(18, dx, dy, [1.1, 1.1], 0.0, [0.0, 0.0, 0.0, 1.0]);
+                    self.sparks(dx, dy, 4, 8.0, [0.85, 0.75, 0.55, 1.0]);
+                }
+            }
+            ZOMBIE if click => {
+                self.press = 0.9;
+                self.play(Sfx::ZombieGroan, 0.9, x);
+                self.mark(8, x, y, [1.5, 1.5], 0.0, [0.0; 4]);
+            }
+            ARM_CANNON => {
+                if input.left {
+                    self.hold(Loop::Charge, 0.4 + 0.5 * self.press, x);
+                    self.firing = 0.5 + 0.5 * self.press;
+                    self.sparks(x, y, 1, 6.0, [0.25, 0.88, 1.0, 1.0]);
+                }
+                if release {
+                    self.firing = 1.0;
+                    self.play(Sfx::PlasmaShot, 1.0, x);
+                    let r = 1.0 + self.press * 2.2;
+                    self.kill_termites(x, y, r * 1.5);
+                    let a = self.rng.f() * TAU;
+                    self.mark(5, x, y, [r, r], a, [0.0; 4]);
+                    self.sparks(x, y, 22, 18.0, [0.25, 0.88, 1.0, 1.0]);
+                }
+            }
+            KIRBY => {
+                if input.left {
+                    self.hold(Loop::Vacuum, 0.65, x);
+                    for t in &mut self.termites {
+                        let (dx, dy) = (x - t.pos[0], y - t.pos[1]);
+                        let dist = dx.hypot(dy).max(1.0);
+                        if dist < 6.0 * u {
+                            t.pos[0] += dx / dist * 16.0 * u * dt;
+                            t.pos[1] += dy / dist * 16.0 * u * dt;
+                        }
+                    }
+                    for _ in 0..first + self.ticks(dt, 0.06) {
+                        self.kill_termites(x, y, 2.2);
+                        self.mark(18, x, y, [1.3, 1.3], 0.0, [0.0, 0.0, 0.0, 1.0]);
+                    }
+                } else if release {
+                    self.play(Sfx::StarSpit, 1.0, x);
+                    self.mark(19, x, y, [2.0, 2.0], 0.0, [1.0, 0.88, 0.12, 0.0]);
+                    self.sparks(x, y, 24, 18.0, [1.0, 0.88, 0.15, 1.0]);
+                }
+            }
+            SACKBOY if click && self.non_pin_props() < 24 => {
+                self.press = 0.9;
+                let item = self.motif % 8;
+                self.motif += 1;
+                self.play(if item >= 5 { Sfx::Stamp } else { Sfx::StickerPop }, 0.95, x);
+                let col = match item {
+                    0 => [0.95, 0.14, 0.34],
+                    1 => [1.00, 0.82, 0.10],
+                    3 => [1.00, 0.86, 0.12],
+                    5 => [0.68, 0.49, 0.30],
+                    6 => [0.96, 0.34, 0.64],
+                    7 => [0.76, 0.54, 0.28],
+                    _ => PAINTS[self.rng.below(PAINTS.len())],
+                };
+                let a_rot = self.rng.s() * 0.4;
+                let sz = if item >= 5 { 1.75 } else { 1.45 };
+                self.mark(24, x, y, [sz, sz], a_rot, [col[0], col[1], col[2], item as f32]);
+                let a = self.rng.f() * TAU;
+                self.props.push(Prop {
+                    kind: PropKind::Rover(SACKBOY),
+                    pos: [x, y],
+                    vel: [a.cos() * 6.8, a.sin() * 5.8],
+                    age: 0.0,
+                    roll: [0.0, 0.0],
+                    travelled: 0.0,
+                });
+            }
+            KEYBLADE if click => {
+                self.press = 0.9;
+                self.play(Sfx::KeyUnlock, 0.95, x);
+                self.zap = ([x, y], 1.0);
+                self.mark(19, x, y, [1.8, 2.4], 0.0, [1.0, 0.90, 0.25, 1.0]);
+                self.sparks(x, y, 20, 16.0, [1.0, 0.95, 0.45, 1.0]);
+            }
+            NEEDLER if input.left => {
+                self.firing = 1.0;
+                for _ in 0..first + self.ticks(dt, 0.09) {
+                    self.play(Sfx::NeedlerShot, 0.75, x);
+                    self.kill_termites(x, y, 1.5);
+                    let (nx, ny, a) = (x + self.rng.s() * 0.8 * u, y + self.rng.s() * 0.8 * u, self.rng.f() * TAU);
+                    self.mark(25, nx, ny, [0.85, 0.32], a, [1.0, 0.18, 0.78, 0.0]);
+                    self.sparks(nx, ny, 8, 14.0, [1.0, 0.22, 0.80, 1.0]);
+                    self.motif += 1;
+                    if self.motif % 5 == 0 {
+                        // Halo supercombine pink plasma explosion!
+                        self.play(Sfx::Boom, 0.85, nx);
+                        self.shake = self.shake.max(0.45);
+                        self.mark(19, nx, ny, [1.8, 1.8], 0.0, [1.0, 0.18, 0.78, 2.0]);
+                        self.sparks(nx, ny, 24, 20.0, [1.0, 0.25, 0.85, 1.0]);
+                    }
+                }
+            }
+            BFG_9000 if click => {
+                self.firing = 1.0;
+                self.play(Sfx::BfgBlast, 1.0, x);
+                self.explode(x, y, false);
+                self.mark(19, x, y, [3.2, 3.2], 0.0, [0.15, 1.0, 0.25, 2.0]);
+                for _ in 0..6 {
+                    let a = self.rng.f() * TAU;
+                    let len = self.rng.range(3.0, 6.0);
+                    self.mark(23, x + a.cos() * len * 0.5 * u, y + a.sin() * len * 0.5 * u, [len * 0.55, 0.45], a, [0.15, 1.0, 0.25, 1.0]);
+                    self.sparks(x + a.cos() * len * u, y + a.sin() * len * u, 10, 18.0, [0.2, 1.0, 0.3, 1.0]);
                 }
             }
             _ => {}
@@ -1364,6 +2818,60 @@ impl Sim {
         }
         if self.tool == PHASER && self.cooldown > 0.0 {
             out.push(Light { p: [mouse[0], mouse[1], 0.8, 9.0], c: [1.6, 0.5, 3.0, 0.0] });
+        }
+        // Subtle ambient glow for held glowing plasma/energy weapons even when idle
+        if !self.hidden {
+            let idle_col = match self.tool {
+                LIGHTSABER | ENERGY_SWORD => Some([0.15, 0.75, 1.25, 0.0]),
+                BLADES_CHAOS => Some([1.1, 0.42, 0.08, 0.0]),
+                BFG_9000 => Some([0.15, 1.15, 0.25, 0.0]),
+                _ => None,
+            };
+            if let Some(c) = idle_col {
+                out.push(Light { p: [mouse[0], mouse[1], 1.0, 7.5], c });
+            }
+        }
+        if self.firing > 0.1 {
+            let k = self.firing;
+            let col = match self.tool {
+                RAY_GUN | BFG_9000 => Some([0.3 * k, 2.8 * k, 0.6 * k, 0.0]),
+                LIGHTSABER | ENERGY_SWORD | FREEZE_RAY | ARM_CANNON | TOOL_GUN => Some([0.3 * k, 1.9 * k, 3.0 * k, 0.0]),
+                BLADES_CHAOS | GRAVITY_GUN => Some([2.8 * k, 1.2 * k, 0.2 * k, 0.0]),
+                SHOTGUN | THUNDERGUN => Some([3.0 * k, 1.8 * k, 0.6 * k, 0.0]),
+                NEEDLER => Some([2.6 * k, 0.4 * k, 2.0 * k, 0.0]),
+                LIGHTNING_WAND => Some([2.6 * k, 2.4 * k, 0.6 * k, 0.0]),
+                PORTAL_GUN => Some(if self.motif == 0 { [0.3 * k, 1.8 * k, 3.0 * k, 0.0] } else { [3.0 * k, 1.3 * k, 0.2 * k, 0.0] }),
+                _ => None,
+            };
+            if let Some(c) = col {
+                out.push(Light { p: [mouse[0], mouse[1], 1.1, 10.0], c });
+            }
+        }
+        // Persistent blue & orange glow from placed portals
+        for (idx, portal) in self.portals.iter().enumerate() {
+            if let Some([px, py]) = portal {
+                let c = if idx == 0 { [0.18, 1.0, 1.8, 0.0] } else { [1.8, 0.82, 0.14, 0.0] };
+                out.push(Light { p: [*px, *py, 1.1, 8.5], c });
+            }
+        }
+        // Dynamic lights from glowing active props (rockets, Pikachu, Sonic, C4, Holy Grenade, fuses)
+        for p in &self.props {
+            if out.len() + 2 >= crate::gpu::MAX_LIGHTS {
+                break;
+            }
+            let glow = match p.kind {
+                PropKind::Duck | PropKind::Timed(DYNAMITE) => Some([1.4, 0.75, 0.2, 0.0]),
+                PropKind::Timed(C4_BOMB) if ((p.age * 14.0).sin() > 0.0) => Some([1.8, 0.15, 0.1, 0.0]),
+                PropKind::Timed(CREEPER) => Some([0.3, 1.5, 0.35, 0.0]),
+                PropKind::Timed(HOLY_GRENADE) => Some([1.9, 1.65, 0.45, 0.0]),
+                PropKind::Rover(FIREWORK) => Some([1.8, 0.9, 0.25, 0.0]),
+                PropKind::Rover(PIKACHU) => Some([1.8, 1.6, 0.25, 0.0]),
+                PropKind::Rover(SONIC) => Some([0.25, 0.95, 2.0, 0.0]),
+                _ => None,
+            };
+            if let Some(c) = glow {
+                out.push(Light { p: [p.pos[0], p.pos[1], 1.0, 7.0], c });
+            }
         }
         if self.blast.1 > 0.0 {
             let ([x, y], k) = self.blast;
@@ -1420,6 +2928,29 @@ impl Sim {
                     make(DUCK, p.pos, [k * 1.6, anim, 0.0, 0.0])
                 }
                 PropKind::Ball => make(BOWLING, p.pos, [0.0, p.roll[0], p.roll[1], 0.0]),
+                PropKind::Pin { .. } => make(BOWLING_PIN, p.pos, [0.0, anim, p.roll[0], 0.0]),
+                PropKind::Lob { tool } => {
+                    let k = (p.age / 0.36).clamp(0.0, 1.0);
+                    let arc = 3.2 * (k * PI).sin();
+                    make(tool, p.pos, [0.5, anim + p.roll[0], 0.0, arc])
+                }
+                PropKind::Timed(tool) => make(tool, p.pos, [1.0, anim, 0.0, 0.0]),
+                PropKind::Zombie => {
+                    let shamble = 0.35 * p.roll[1].sin().abs();
+                    make(ZOMBIE, p.pos, [0.7, anim + p.roll[0], 0.0, shamble])
+                }
+                PropKind::Rover(CHICKEN) => {
+                    let hop_lift = 1.15 * p.roll[1].sin().abs();
+                    make(CHICKEN, p.pos, [1.0, anim, p.roll[0], hop_lift])
+                }
+                PropKind::Rover(SACKBOY) => {
+                    let popit = (p.age % 1.8) > 1.05;
+                    let hop_lift = if popit { 0.05 } else { 0.78 * p.roll[1].sin().abs() };
+                    make(SACKBOY, p.pos, [if popit { 0.2 } else { 0.75 }, p.age, if popit { 1.0 } else { 0.0 }, hop_lift])
+                }
+                PropKind::Rover(PIKACHU) => make(PIKACHU, p.pos, [0.35, anim, 0.0, 0.0]),
+                PropKind::Rover(SNOWBALL) => make(SNOWBALL, p.pos, [1.0, anim, p.roll[0], 0.0]),
+                PropKind::Rover(tool) => make(tool, p.pos, [1.0, anim, 0.0, 0.0]),
             })
             .collect();
         let held = (!self.hidden && !(self.tool == BLACK_HOLE && self.hole > 0.0)).then(|| {

@@ -30,6 +30,49 @@ pub enum Sfx {
     Stick,
     Pop,
     Collapse,
+    Cluck,
+    Pins,
+    Strike,
+    PianoCrash,
+    C4Beep,
+    Lightsaber,
+    RayGun,
+    HolyChoir,
+    CreeperHiss,
+    SonicRing,
+    PacChomp,
+    SnowThump,
+    Portal,
+    GravityPunt,
+    Clang,
+    Whoosh,
+    EggCrack,
+    Punch,
+    Slash,
+    Snip,
+    Swat,
+    NailShot,
+    Shotgun,
+    ThunderBoom,
+    CymbalClap,
+    NeedlerShot,
+    PlasmaShot,
+    BfgBlast,
+    #[allow(dead_code)]
+    Pokeball,
+    PikaZap,
+    StarSpit,
+    KeyUnlock,
+    ShellBonk,
+    SheepBaa,
+    StickerPop,
+    Kiss,
+    BlockBreak,
+    TetrisDrop,
+    Siren,
+    ErrorChime,
+    FuseLight,
+    ZombieGroan,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -45,14 +88,23 @@ pub enum Loop {
     Magnet,
     Pour,
     Roll,
+    Vacuum,
+    Rub,
+    Sparkle,
+    Charge,
+    Spray,
+    SaberHum,
+    Drill,
+    Freeze,
+    Boomerang,
 }
 
 impl Loop {
-    pub const COUNT: usize = 11;
+    pub const COUNT: usize = 20;
 }
 
 impl Sfx {
-    pub const COUNT: usize = 36;
+    pub const COUNT: usize = 78;
     pub fn index(self) -> usize {
         match self {
             Sfx::Smash(k) => k as usize,
@@ -76,6 +128,48 @@ impl Sfx {
             Sfx::Stick => 33,
             Sfx::Pop => 34,
             Sfx::Collapse => 35,
+            Sfx::Cluck => 36,
+            Sfx::Pins => 37,
+            Sfx::Strike => 38,
+            Sfx::PianoCrash => 39,
+            Sfx::C4Beep => 40,
+            Sfx::Lightsaber => 41,
+            Sfx::RayGun => 42,
+            Sfx::HolyChoir => 43,
+            Sfx::CreeperHiss => 44,
+            Sfx::SonicRing => 45,
+            Sfx::PacChomp => 46,
+            Sfx::SnowThump => 47,
+            Sfx::Portal => 48,
+            Sfx::GravityPunt => 49,
+            Sfx::Clang => 50,
+            Sfx::Whoosh => 51,
+            Sfx::EggCrack => 52,
+            Sfx::Punch => 53,
+            Sfx::Slash => 54,
+            Sfx::Snip => 55,
+            Sfx::Swat => 56,
+            Sfx::NailShot => 57,
+            Sfx::Shotgun => 58,
+            Sfx::ThunderBoom => 59,
+            Sfx::CymbalClap => 60,
+            Sfx::NeedlerShot => 61,
+            Sfx::PlasmaShot => 62,
+            Sfx::BfgBlast => 63,
+            Sfx::Pokeball => 64,
+            Sfx::PikaZap => 65,
+            Sfx::StarSpit => 66,
+            Sfx::KeyUnlock => 67,
+            Sfx::ShellBonk => 68,
+            Sfx::SheepBaa => 69,
+            Sfx::StickerPop => 70,
+            Sfx::Kiss => 71,
+            Sfx::BlockBreak => 72,
+            Sfx::TetrisDrop => 73,
+            Sfx::Siren => 74,
+            Sfx::ErrorChime => 75,
+            Sfx::FuseLight => 76,
+            Sfx::ZombieGroan => 77,
         }
     }
 }
@@ -493,6 +587,343 @@ impl Bank {
         sfx.push(finish(v, 0.9));
 
         silly_sfx(&mut sfx, r);
+        // Goofy chicken cluck: "bok-bok-BAWK!"
+        let mut v = vec![0.0; len(0.65)];
+        let (mut f1, mut f2) = (Svf::default(), Svf::default());
+        for (start, dur, base_hz, amp) in [(0.0, 0.11, 320.0, 0.7), (0.14, 0.11, 350.0, 0.8), (0.28, 0.28, 440.0, 1.0)] {
+            let s0 = len(start);
+            let mut ph = 0.0;
+            for i in 0..len(dur) {
+                let t = i as f32 / SR;
+                let k = t / dur;
+                let hz = base_hz * (1.0 + 0.55 * (k * PI).sin() + 0.12 * (TAU * 32.0 * t).sin());
+                ph = (ph + hz / SR) % 1.0;
+                let saw = ph * 2.0 - 1.0;
+                let e = (t / 0.008).min(1.0) * (1.0 - k).powf(0.6);
+                let sig = f1.run(saw, 720.0 + 420.0 * k, 3.8).1 * 0.7 + f2.run(saw, 1650.0 + 300.0 * k, 4.5).1 * 0.5;
+                if s0 + i < v.len() { v[s0 + i] += sig * e * amp; }
+            }
+        }
+        sfx.push(finish(v, 0.92));
+        // Bowling pins clattering & knocking together
+        let mut v = vec![0.0; len(0.95)];
+        for i in 0..14 {
+            let at = i as f32 * 0.032 + r.f() * 0.035;
+            let hz = r.range(720.0, 1450.0);
+            ping(&mut v, at, hz, r.range(0.35, 0.85), 0.035);
+            ping(&mut v, at, hz * 1.62, r.range(0.18, 0.45), 0.022);
+            burst(&mut v, r, at, (2400.0, 600.0), 1.8, 0.45, 0.0005, 0.015, true);
+        }
+        room(&mut v, 0.45, 1.4);
+        sfx.push(finish(v, 0.92));
+        // Strike celebration fanfare chime (Wii-Sports-inspired bright ascending arpeggio)
+        let mut v = vec![0.0; len(1.1)];
+        for (i, &hz) in [523.25f32, 659.25, 783.99, 1046.50, 1318.51].iter().enumerate() {
+            let at = i as f32 * 0.075;
+            ping(&mut v, at, hz, 0.55, 0.28);
+            ping(&mut v, at, hz * 2.0, 0.22, 0.16);
+            ping(&mut v, at, hz * 3.0, 0.10, 0.10);
+        }
+        room(&mut v, 0.4, 1.3);
+        sfx.push(finish(v, 0.88));
+        // Heavy grand piano crash: huge wooden thud + loud dissonant string cluster
+        let mut v = vec![0.0; len(1.6)];
+        ping(&mut v, 0.0, 58.0, 1.2, 0.14);
+        burst(&mut v, r, 0.0, (900.0, 140.0), 0.9, 1.3, 0.001, 0.09, false);
+        for &hz in &[110.0f32, 116.5, 146.8, 155.6, 207.6, 233.1, 277.2, 311.1, 370.0, 415.3, 466.2, 554.4] {
+            ping(&mut v, 0.015, hz, 0.28, 0.48);
+            ping(&mut v, 0.015, hz * 2.01, 0.14, 0.25);
+        }
+        room(&mut v, 0.55, 1.6);
+        sfx.push(finish(v, 0.95));
+        // C4 Bomb sharp electronic beep (CS-style 2950 Hz piezo chirp with smooth 3 ms release)
+        let mut v = vec![0.0; len(0.14)];
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let gate = ((0.085 - t) / 0.003).clamp(0.0, 1.0);
+            *o = ((TAU * 2950.0 * t).sin() + 0.35 * (TAU * 5900.0 * t).sin()) * gate * (t / 0.002).min(1.0);
+        }
+        sfx.push(finish(v, 0.9));
+        // Lightsaber ignition & plasma hum sweep
+        let mut v = vec![0.0; len(0.65)];
+        let (mut ph, mut f) = (0.0, Svf::default());
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let hz = 92.0 + 38.0 * (-t / 0.08).exp();
+            ph = (ph + hz / SR) % 1.0;
+            let buzz = (ph * 2.0 - 1.0) * 0.6 + (TAU * hz * 2.01 * t).sin() * 0.4;
+            let e = (t / 0.015).min(1.0) * (-t / 0.35).exp();
+            *o = f.run(buzz, 480.0 + 1800.0 * (-t / 0.10).exp(), 2.2).0 * e;
+        }
+        burst(&mut v, r, 0.0, (4200.0, 900.0), 1.5, 0.65, 0.004, 0.09, true);
+        sfx.push(finish(v, 0.88));
+        // Ray Gun retro sci-fi laser ring sweep ("pew-wub!")
+        let mut v = vec![0.0; len(0.42)];
+        let (mut ph, mut fm) = (0.0, 0.0);
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let hz = 180.0 + 1650.0 * (-t / 0.075).exp();
+            fm += TAU * 88.0 / SR;
+            ph += TAU * hz * (1.0 + 0.22 * fm.sin()) / SR;
+            *o = ph.sin() * env(t, 0.002, 0.14);
+        }
+        sfx.push(finish(v, 0.88));
+        // Holy Hand Grenade angelic choir chord ("Hallelujah!")
+        let mut v = vec![0.0; len(1.3)];
+        for &hz in &[261.63f32, 329.63, 392.0, 523.25, 659.25] {
+            for (i, o) in v.iter_mut().enumerate() {
+                let t = i as f32 / SR;
+                let vib = 1.0 + 0.008 * (TAU * 5.2 * t).sin();
+                let e = (t / 0.12).min(1.0) * (1.0 - t / 1.3).max(0.0).powf(0.8);
+                *o += ((TAU * hz * vib * t).sin() + 0.45 * (TAU * hz * 2.0 * vib * t).sin() + 0.2 * (TAU * hz * 3.0 * t).sin()) * e * 0.22;
+            }
+        }
+        room(&mut v, 0.65, 2.0);
+        sfx.push(finish(v, 0.88));
+        // Creeper sizzling fuse hiss ("Tssssss...")
+        let mut v = vec![0.0; len(1.1)];
+        burst(&mut v, r, 0.0, (5800.0, 3400.0), 1.4, 0.9, 0.03, 0.55, true);
+        burst(&mut v, r, 0.05, (9200.0, 6200.0), 1.1, 0.5, 0.05, 0.45, true);
+        sfx.push(finish(v, 0.85));
+        // Sonic golden ring chime (bright high metallic shimmer)
+        let mut v = vec![0.0; len(0.45)];
+        ping(&mut v, 0.0, 1567.98, 0.7, 0.12);
+        ping(&mut v, 0.055, 2093.0, 0.85, 0.18);
+        ping(&mut v, 0.055, 4186.0, 0.35, 0.12);
+        sfx.push(finish(v, 0.82));
+        // Pac-Man retro arcade chomp ("waka")
+        let mut v = vec![0.0; len(0.18)];
+        let mut ph = 0.0;
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let k = t / 0.18;
+            let hz = 240.0 + 380.0 * (k * PI).sin();
+            ph += TAU * hz / SR;
+            *o = ph.sin().signum() * 0.5 * (t / 0.005).min(1.0) * (1.0 - k);
+        }
+        sfx.push(finish(v, 0.72));
+        // SnowThump: soft crunchy snow pack impact
+        let mut v = vec![0.0; len(0.32)];
+        ping(&mut v, 0.0, 110.0, 0.85, 0.045);
+        burst(&mut v, r, 0.0, (2400.0, 500.0), 1.1, 1.0, 0.003, 0.065, false);
+        burst(&mut v, r, 0.01, (5500.0, 2800.0), 1.4, 0.55, 0.005, 0.09, true);
+        sfx.push(finish(v, 0.80));
+        // Portal: sci-fi harmonic whoosh warp
+        let mut v = vec![0.0; len(0.48)];
+        voice(&mut v, |t| 240.0 + 920.0 * (t / 0.45 * PI).sin().max(0.0), |t| env(t, 0.015, 0.16), &[1.0, 0.6, 0.35, 0.2]);
+        burst(&mut v, r, 0.0, (1200.0, 3600.0), 2.5, 0.45, 0.02, 0.14, true);
+        room(&mut v, 0.45, 1.3);
+        sfx.push(finish(v, 0.85));
+        // GravityPunt: heavy zero-point electromagnetic thump
+        let mut v = vec![0.0; len(0.55)];
+        voice(&mut v, |t| 65.0 + 380.0 * (-t / 0.06).exp(), |t| 1.2 * env(t, 0.003, 0.18), &[1.0, 0.5, 0.3]);
+        burst(&mut v, r, 0.0, (3200.0, 220.0), 1.0, 1.2, 0.002, 0.10, false);
+        room(&mut v, 0.35, 1.1);
+        sfx.push(finish(v, 0.92));
+        // Clang: bright metallic pan / crowbar ring
+        let mut v = vec![0.0; len(1.0)];
+        ping(&mut v, 0.0, 180.0, 0.8, 0.05);
+        for (h, a, d) in [(1.0, 0.75, 0.38), (1.47, 0.55, 0.30), (2.23, 0.45, 0.22), (3.11, 0.30, 0.15), (4.65, 0.18, 0.09)] {
+            ping(&mut v, 0.0, 520.0 * h, a, d);
+        }
+        burst(&mut v, r, 0.0, (4800.0, 1200.0), 1.5, 0.75, 0.0006, 0.025, true);
+        room(&mut v, 0.35, 1.0);
+        sfx.push(finish(v, 0.90));
+        // 51 Whoosh: snappy throwing air whoosh (Egg, Pie, Boomerang)
+        let mut v = vec![0.0; len(0.28)];
+        burst(&mut v, r, 0.0, (400.0, 2200.0), 2.2, 1.1, 0.03, 0.09, true);
+        voice(&mut v, |t| 220.0 + 520.0 * (t / 0.24 * PI).sin().max(0.0), |t| 0.35 * env(t, 0.03, 0.08), &[1.0]);
+        sfx.push(finish(v, 0.78));
+        // 52 EggCrack: crisp shell crack + wet yolk plop
+        let mut v = vec![0.0; len(0.40)];
+        burst(&mut v, r, 0.0, (6200.0, 2800.0), 2.2, 1.1, 0.0005, 0.014, true);
+        burst(&mut v, r, 0.015, (1400.0, 240.0), 2.0, 1.0, 0.003, 0.055, false);
+        for _ in 0..8 {
+            let (at, hz) = (0.02 + r.f() * 0.14, r.range(380.0, 1100.0));
+            burst(&mut v, r, at, (hz * 1.8, hz), 5.0, 0.35, 0.002, 0.012, true);
+        }
+        sfx.push(finish(v, 0.85));
+        // 53 Punch: heavy leather boxing glove impact
+        let mut v = vec![0.0; len(0.45)];
+        voice(&mut v, |t| 48.0 + 140.0 * (-t / 0.035).exp(), |t| 1.4 * env(t, 0.002, 0.11), &[1.0, 0.35]);
+        burst(&mut v, r, 0.0, (1600.0, 180.0), 0.9, 1.3, 0.001, 0.05, false);
+        room(&mut v, 0.25, 0.7);
+        sfx.push(finish(v, 0.95));
+        // 54 Slash: sharp metallic sword/axe whoosh + crisp cleave
+        let mut v = vec![0.0; len(0.36)];
+        burst(&mut v, r, 0.0, (5200.0, 1100.0), 2.0, 1.1, 0.006, 0.075, true);
+        ping(&mut v, 0.01, 2400.0, 0.45, 0.08);
+        ping(&mut v, 0.01, 3780.0, 0.28, 0.06);
+        sfx.push(finish(v, 0.85));
+        // 55 Snip: crisp twin metallic scissor-blade snip
+        let mut v = vec![0.0; len(0.22)];
+        for at in [0.0, 0.055] {
+            burst(&mut v, r, at, (7500.0, 3200.0), 2.8, 0.95, 0.0005, 0.016, true);
+            ping(&mut v, at, 3200.0, 0.5, 0.025);
+            ping(&mut v, at, 5100.0, 0.3, 0.018);
+        }
+        sfx.push(finish(v, 0.80));
+        // 56 Swat: fast plastic fly-swatter whip-crack slap
+        let mut v = vec![0.0; len(0.26)];
+        burst(&mut v, r, 0.0, (4800.0, 700.0), 1.3, 1.4, 0.0005, 0.024, false);
+        ping(&mut v, 0.0, 290.0, 0.75, 0.022);
+        sfx.push(finish(v, 0.90));
+        // 57 NailShot: pneumatic air-psst + sharp metallic nail clack
+        let mut v = vec![0.0; len(0.26)];
+        burst(&mut v, r, 0.0, (6500.0, 1800.0), 1.5, 0.95, 0.0004, 0.022, true);
+        ping(&mut v, 0.0, 1450.0, 0.75, 0.025);
+        ping(&mut v, 0.0, 3120.0, 0.50, 0.018);
+        ping(&mut v, 0.0, 190.0, 0.70, 0.030);
+        sfx.push(finish(v, 0.88));
+        // 58 Shotgun: thunderous 12-gauge blast + mechanical "chk-chk" pump rack
+        let mut v = vec![0.0; len(0.95)];
+        burst(&mut v, r, 0.0, (5500.0, 120.0), 0.7, 2.2, 0.0005, 0.14, false);
+        voice(&mut v, |t| 42.0 + 110.0 * (-t / 0.05).exp(), |t| 1.4 * env(t, 0.001, 0.16), &[1.0, 0.4]);
+        // pump-action rack: chk (0.34s) - chk (0.48s)
+        burst(&mut v, r, 0.34, (4400.0, 1800.0), 2.5, 0.55, 0.002, 0.028, true);
+        ping(&mut v, 0.34, 1850.0, 0.25, 0.02);
+        burst(&mut v, r, 0.48, (5200.0, 2200.0), 2.5, 0.65, 0.002, 0.032, true);
+        ping(&mut v, 0.48, 2300.0, 0.30, 0.022);
+        room(&mut v, 0.55, 1.5);
+        sfx.push(finish(v, 0.98));
+        // 59 ThunderBoom: massive compressed-air cannon shockwave
+        let mut v = vec![0.0; len(1.3)];
+        voice(&mut v, |t| 34.0 + 180.0 * (-t / 0.08).exp(), |t| 1.5 * env(t, 0.002, 0.28), &[1.0, 0.6]);
+        burst(&mut v, r, 0.0, (3200.0, 260.0), 0.9, 1.8, 0.003, 0.26, false);
+        burst(&mut v, r, 0.04, (2200.0, 600.0), 1.6, 1.1, 0.02, 0.32, true);
+        room(&mut v, 0.6, 1.8);
+        sfx.push(finish(v, 0.98));
+        // 60 CymbalClap: bright Monkey Bomb brass cymbal crash
+        let mut v = vec![0.0; len(0.45)];
+        burst(&mut v, r, 0.0, (9000.0, 4200.0), 1.2, 1.1, 0.0006, 0.14, true);
+        for &hz in &[1420.0f32, 2130.0, 2890.0, 3670.0, 4920.0, 6310.0] {
+            ping(&mut v, 0.0, hz, 0.25, 0.16);
+        }
+        sfx.push(finish(v, 0.85));
+        // 61 NeedlerShot: crystalline Halo pink-shard zip-ping
+        let mut v = vec![0.0; len(0.24)];
+        voice(&mut v, |t| 2400.0 - 1500.0 * (t / 0.12).min(1.0), |t| 0.85 * env(t, 0.002, 0.065), &[1.0, 0.65, 0.35]);
+        ping(&mut v, 0.0, 3850.0, 0.45, 0.045);
+        burst(&mut v, r, 0.0, (7000.0, 3000.0), 3.0, 0.4, 0.001, 0.025, true);
+        sfx.push(finish(v, 0.82));
+        // 62 PlasmaShot: heavy Metroid charged Arm Cannon blast
+        let mut v = vec![0.0; len(0.55)];
+        voice(&mut v, |t| 110.0 + 1350.0 * (-t / 0.08).exp(), |t| 1.1 * env(t, 0.002, 0.18), &[1.0, 0.7, 0.4, 0.2]);
+        burst(&mut v, r, 0.0, (4600.0, 420.0), 1.2, 1.0, 0.002, 0.11, false);
+        room(&mut v, 0.4, 1.2);
+        sfx.push(finish(v, 0.92));
+        // 63 BfgBlast: iconic DOOM deep resonant emerald plasma discharge
+        let mut v = vec![0.0; len(1.4)];
+        voice(&mut v, |t| 52.0 + 620.0 * (-t / 0.18).exp() + 28.0 * (TAU * 36.0 * t).sin(), |t| 1.3 * env(t, 0.006, 0.42), &[1.0, 0.8, 0.5, 0.3]);
+        burst(&mut v, r, 0.0, (3800.0, 140.0), 0.8, 1.7, 0.004, 0.32, false);
+        room(&mut v, 0.65, 1.9);
+        sfx.push(finish(v, 0.98));
+        // 64 Pokeball: crisp ball-open shimmer + electronic capture chime
+        let mut v = vec![0.0; len(0.52)];
+        burst(&mut v, r, 0.0, (5400.0, 2200.0), 2.4, 0.55, 0.002, 0.04, true);
+        ping(&mut v, 0.0, 880.0, 0.65, 0.10);
+        ping(&mut v, 0.07, 1318.5, 0.75, 0.14);
+        ping(&mut v, 0.15, 1760.0, 0.70, 0.18);
+        sfx.push(finish(v, 0.84));
+        // 65 PikaZap: cute high chirpy electric squeak + crackling thunderbolt
+        let mut v = vec![0.0; len(0.45)];
+        voice(&mut v, |t| if t < 0.11 { 1150.0 + 3800.0 * t } else { 1500.0 + 2600.0 * (t - 0.11).min(0.12) }, |t| if t < 0.24 { env(t, 0.005, 0.10) * 0.75 } else { 0.0 }, &[1.0, 0.4, 0.2]);
+        burst(&mut v, r, 0.08, (8500.0, 2800.0), 1.6, 0.95, 0.002, 0.14, true);
+        sfx.push(finish(v, 0.86));
+        // 66 StarSpit: bright cartoon Kirby star-pop chime
+        let mut v = vec![0.0; len(0.42)];
+        voice(&mut v, |t| 260.0 + 1200.0 * (t / 0.08).min(1.0), |t| 0.85 * env(t, 0.003, 0.09), &[1.0, 0.45]);
+        ping(&mut v, 0.04, 1568.0, 0.65, 0.14);
+        ping(&mut v, 0.10, 2093.0, 0.55, 0.16);
+        sfx.push(finish(v, 0.84));
+        // 67 KeyUnlock: magical Kingdom Hearts crystalline lock-chime arpeggio
+        let mut v = vec![0.0; len(0.85)];
+        for (i, &hz) in [1046.5f32, 1318.5, 1568.0, 2093.0, 2637.0].iter().enumerate() {
+            let at = i as f32 * 0.045;
+            ping(&mut v, at, hz, 0.55, 0.22);
+            ping(&mut v, at, hz * 2.0, 0.20, 0.14);
+        }
+        room(&mut v, 0.45, 1.3);
+        sfx.push(finish(v, 0.86));
+        // 68 ShellBonk: hollow Mario Kart shell clack-bonk
+        let mut v = vec![0.0; len(0.28)];
+        voice(&mut v, |t| 360.0 + 380.0 * (-t / 0.025).exp(), |t| 1.1 * env(t, 0.001, 0.065), &[1.0, 0.5, 0.25]);
+        burst(&mut v, r, 0.0, (2800.0, 900.0), 2.5, 0.75, 0.0008, 0.022, true);
+        sfx.push(finish(v, 0.86));
+        // 69 SheepBaa: funny Worms bleating "Baaaa!"
+        let mut v = vec![0.0; len(0.55)];
+        let mut f1 = Svf::default();
+        let mut ph = 0.0f32;
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let vib = 1.0 + 0.07 * (TAU * 22.0 * t).sin();
+            let hz = (290.0 - 45.0 * t) * vib;
+            ph = (ph + hz / SR) % 1.0;
+            let saw = ph * 2.0 - 1.0;
+            let e = (t / 0.02).min(1.0) * ((0.52 - t) / 0.12).clamp(0.0, 1.0);
+            *o = (f1.run(saw, 860.0 + 180.0 * (TAU * 22.0 * t).sin(), 4.2).1 + saw * 0.18) * e;
+        }
+        sfx.push(finish(v, 0.82));
+        // 70 StickerPop: bouncy LittleBigPlanet bubbly fabric sticker pop
+        let mut v = vec![0.0; len(0.24)];
+        voice(&mut v, |t| 340.0 + 980.0 * (t / 0.06).min(1.0), |t| 1.0 * env(t, 0.002, 0.045), &[1.0, 0.35]);
+        ping(&mut v, 0.03, 1280.0, 0.35, 0.04);
+        sfx.push(finish(v, 0.80));
+        // 71 Kiss: playful lipstick "mwah!" smooch pop
+        let mut v = vec![0.0; len(0.26)];
+        voice(&mut v, |t| 520.0 + 1650.0 * (t / 0.055).min(1.0), |t| 0.9 * env(t, 0.004, 0.035), &[1.0, 0.3]);
+        burst(&mut v, r, 0.03, (5500.0, 2400.0), 2.0, 0.6, 0.002, 0.028, true);
+        sfx.push(finish(v, 0.78));
+        // 72 BlockBreak: crunchy Minecraft stone-block crack
+        let mut v = vec![0.0; len(0.32)];
+        for at in [0.0, 0.025, 0.055] {
+            burst(&mut v, r, at, (2800.0, 420.0), 1.4, 0.95, 0.0006, 0.032, false);
+            ping(&mut v, at, r.range(240.0, 460.0), 0.55, 0.028);
+        }
+        sfx.push(finish(v, 0.88));
+        // 73 TetrisDrop: clean retro 8-bit chiptune block lock-in blip
+        let mut v = vec![0.0; len(0.22)];
+        let mut ph = 0.0f32;
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let hz = if t < 0.06 { 440.0 } else { 659.25 };
+            ph += TAU * hz / SR;
+            let sq = ph.sin().signum();
+            *o = sq * 0.55 * env(t, 0.002, 0.075);
+        }
+        sfx.push(finish(v, 0.78));
+        // 74 Siren: warning klaxon alarm for Big Red Button
+        let mut v = vec![0.0; len(0.85)];
+        voice(&mut v, |t| 520.0 + 360.0 * (TAU * 3.0 * t).sin(), |t| 0.8 * (t / 0.02).min(1.0) * ((0.82 - t) / 0.1).clamp(0.0, 1.0), &[1.0, 0.65, 0.4, 0.25]);
+        sfx.push(finish(v, 0.85));
+        // 75 ErrorChime: classic Windows critical-error chord ("BONG!")
+        let mut v = vec![0.0; len(0.65)];
+        for &hz in &[196.0f32, 233.08, 311.13, 392.0] {
+            ping(&mut v, 0.0, hz, 0.50, 0.22);
+            ping(&mut v, 0.0, hz * 2.0, 0.22, 0.12);
+        }
+        room(&mut v, 0.35, 1.0);
+        sfx.push(finish(v, 0.90));
+        // 76 FuseLight: match strike + sizzling fuse hiss
+        let mut v = vec![0.0; len(0.45)];
+        burst(&mut v, r, 0.0, (4200.0, 1800.0), 1.8, 0.9, 0.004, 0.04, true);
+        burst(&mut v, r, 0.04, (7800.0, 4800.0), 1.4, 0.65, 0.01, 0.22, true);
+        sfx.push(finish(v, 0.80));
+        // 77 ZombieGroan: raspy Call of Duty Zombies low guttural snarl
+        let mut v = vec![0.0; len(0.72)];
+        let (mut f1, mut f2) = (Svf::default(), Svf::default());
+        let mut ph = 0.0f32;
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let k = t / 0.72;
+            let hz = 92.0 + 38.0 * (k * PI).sin() - 28.0 * k + 11.0 * (TAU * 24.0 * t).sin();
+            ph = (ph + hz / SR) % 1.0;
+            let saw = (ph * 2.0 - 1.0) + r.s() * 0.45;
+            let e = (t / 0.05).min(1.0) * (1.0 - k).powf(0.7);
+            *o = (f1.run(saw, 420.0 + 260.0 * (k * PI).sin(), 3.2).1 * 0.7 + f2.run(saw, 1150.0, 2.8).1 * 0.45) * e;
+        }
+        room(&mut v, 0.4, 1.2);
+        sfx.push(finish(v, 0.88));
 
         let mut loops = vec![engine(r, 1.6, 31.0, 0.10, 0.0), engine(r, 1.2, 118.0, 0.03, 1.0)];
         // machine gun, 14 rounds per second like the simulation
@@ -538,6 +969,74 @@ impl Bank {
         });
         loops.push(seamless(v, 2.0, 0.6));
         silly_loops(&mut loops, r);
+        // Vacuum cleaner: steady electric turbine whine + airy suction hiss
+        let (mut va, mut vb) = (Svf::default(), Svf::default());
+        let v = noise_loop(r, 2.0, |t, n, _| {
+            let hum = (TAU * 215.0 * t).sin() * 0.26 + (TAU * 430.0 * t).sin() * 0.16 + (TAU * 645.0 * t).sin() * 0.08;
+            let air = va.run(n, 3200.0, 0.7).2 * 0.35 + vb.run(n, 950.0, 1.1).1 * 0.28;
+            hum + air
+        });
+        loops.push(seamless(v, 2.0, 0.58));
+        // Rub: soft rubber eraser scrubbing back and forth
+        let mut ra = Svf::default();
+        let v = noise_loop(r, 1.5, |t, n, _| {
+            let stroke = 0.45 + 0.55 * (TAU * 4.0 * t).sin().abs();
+            ra.run(n, 1400.0 + 500.0 * stroke, 1.4).1 * stroke
+        });
+        loops.push(seamless(v, 1.5, 0.45));
+        // Sparkle: shimmering rainbow pen chimes
+        let mut v = vec![0.0; len(2.0 + 0.3)];
+        for i in 0..24 {
+            let at = i as f32 * 0.088 + r.f() * 0.03;
+            let hz = [1046.5, 1174.7, 1318.5, 1568.0, 1760.0, 2093.0][r.below(6)];
+            ping(&mut v, at, hz, 0.35, 0.12);
+        }
+        loops.push(seamless(v, 2.0, 0.48));
+        // Charge: rising/pulsing Metroid plasma hum
+        let mut ca = Svf::default();
+        let v = noise_loop(r, 1.5, |t, n, _| {
+            let pulse = 0.7 + 0.3 * (TAU * 6.0 * t).sin();
+            let hum = (TAU * 180.0 * t).sin() * 0.4 + (TAU * 362.0 * t).sin() * 0.28 + (TAU * 540.0 * t).sin() * 0.15;
+            hum * pulse + ca.run(n, 1800.0, 2.2).1 * 0.18
+        });
+        loops.push(seamless(v, 1.5, 0.55));
+        // Spray: fine aerosol paint hiss
+        let (mut sa, mut sb) = (Svf::default(), Svf::default());
+        let v = noise_loop(r, 1.5, |t, n, _| {
+            let w = 0.85 + 0.15 * (TAU * 8.0 * t).sin();
+            (sa.run(n, 5800.0, 0.9).2 * 0.65 + sb.run(n, 2600.0, 1.3).1 * 0.35) * w
+        });
+        loops.push(seamless(v, 1.5, 0.52));
+        // SaberHum: iconic warm oscillating plasma blade hum
+        let mut ha = Svf::default();
+        let v = noise_loop(r, 2.0, |t, n, _| {
+            let beat = 1.0 + 0.22 * (TAU * 3.5 * t).sin();
+            let saw = (TAU * 94.0 * t).sin() * 0.55 + (TAU * 95.5 * t).sin() * 0.45 + (TAU * 189.0 * t).sin() * 0.32 + (TAU * 284.0 * t).sin() * 0.18;
+            ha.run(saw * beat + n * 0.04, 620.0, 1.6).0
+        });
+        loops.push(seamless(v, 2.0, 0.62));
+        // Drill: high-RPM electric power drill motor whine
+        let mut da = Svf::default();
+        let v = noise_loop(r, 1.5, |t, n, _| {
+            let hz = 340.0 + 18.0 * (TAU * 6.0 * t).sin();
+            let motor = (TAU * hz * t).sin() * 0.45 + (TAU * hz * 2.0 * t).sin() * 0.32 + (TAU * hz * 3.0 * t).sin() * 0.18;
+            motor + da.run(n, 2800.0, 1.4).1 * 0.32
+        });
+        loops.push(seamless(v, 1.5, 0.62));
+        // Freeze: crystalline icy wind & sparkling frost beam
+        let (mut fa, mut fb) = (Svf::default(), Svf::default());
+        let v = noise_loop(r, 2.0, |t, n, _| {
+            let shimmer = 0.7 + 0.3 * (TAU * 7.0 * t).sin();
+            fa.run(n, 4800.0 + 1400.0 * (TAU * 2.5 * t).sin(), 2.2).1 * 0.55 * shimmer + fb.run(n, 7200.0, 1.2).2 * 0.35
+        });
+        loops.push(seamless(v, 2.0, 0.55));
+        // Boomerang: rhythmic spinning air-blade "whup-whup-whup"
+        let mut ba = Svf::default();
+        let v = noise_loop(r, 1.0, |t, n, _| {
+            let pulse = (0.5 + 0.5 * (TAU * 8.0 * t).sin()).powi(2);
+            ba.run(n, 620.0 + 900.0 * pulse, 2.4).1 * pulse * 0.9 + (TAU * 160.0 * t).sin() * pulse * 0.25
+        });
+        loops.push(seamless(v, 1.0, 0.60));
         Self { sfx, loops }
     }
 }

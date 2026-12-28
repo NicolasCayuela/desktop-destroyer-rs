@@ -4,7 +4,7 @@ use crate::sim::TOOLS;
 use bytemuck::{Pod, Zeroable};
 use std::sync::{
     Arc, OnceLock,
-    atomic::{AtomicUsize, Ordering},
+    atomic::{AtomicU64, AtomicUsize, Ordering},
 };
 use wgpu::util::DeviceExt;
 
@@ -76,6 +76,9 @@ pub struct Frame {
     /// Menu icons, drawn once into a sheet covering `icon_area` and then copied.
     pub icons: Vec<(usize, Inst)>,
     pub icon_area: [f32; 4],
+    pub icon_key: u32,
+    /// Optional custom destination/UV quad for blitting the icon sheet (used for scrolling).
+    pub icon_quad: Option<Inst>,
     /// Drawn after `tools`.
     pub ui_top: Vec<Inst>,
     /// Skip the damaged screen (used by the title window).
@@ -97,10 +100,11 @@ struct Held {
 
 /// Menu icons already drawn, one bit per tool.
 struct Sheet {
+    key: u32,
     area: [f32; 4],
     view: wgpu::TextureView,
     bind: wgpu::BindGroup,
-    ready: u32,
+    ready: u128,
 }
 
 /// One pipeline per tool. Drivers need a while to compile them, so threads do it
@@ -112,8 +116,8 @@ struct ToolShaders {
     samples: u32,
     ready: [OnceLock<wgpu::RenderPipeline>; TOOLS],
     wanted: AtomicUsize,
-    /// Tools taken by a background thread, one bit each.
-    claimed: AtomicUsize,
+    /// Tools taken by a background thread, one bit each (up to 128 tools).
+    claimed: [AtomicU64; 2],
 }
 
 impl ToolShaders {
@@ -132,13 +136,17 @@ impl ToolShaders {
             pipeline(&self.device, &self.layout, &m, "vs", "fs", true, &[Some(target)])
         })
     }
+    fn is_free(&self, i: usize) -> bool {
+        (self.claimed[i / 64].load(Ordering::Relaxed) >> (i % 64)) & 1 == 0
+    }
     fn compile_all(&self) {
+        let mut order: Vec<usize> = crate::game::TAB_TOOLS.iter().flat_map(|t| t.iter().copied()).collect();
+        order.push(crate::sim::BOWLING_PIN);
         loop {
-            let claimed = self.claimed.load(Ordering::Relaxed);
-            let free = |i: &usize| claimed >> i & 1 == 0;
-            let wanted = Some(self.wanted.load(Ordering::Relaxed)).filter(free);
-            let Some(next) = wanted.or_else(|| (0..TOOLS).find(free)) else { return };
-            if self.claimed.fetch_or(1 << next, Ordering::Relaxed) >> next & 1 == 0 {
+            let wanted = Some(self.wanted.load(Ordering::Relaxed)).filter(|&i| i < TOOLS && self.is_free(i));
+            let Some(next) = wanted.or_else(|| order.iter().copied().find(|&i| self.is_free(i))) else { return };
+            let bit = 1u64 << (next % 64);
+            if self.claimed[next / 64].fetch_or(bit, Ordering::Relaxed) & bit == 0 {
                 self.get(next);
             }
         }
@@ -207,6 +215,10 @@ pub struct Gpu {
     held: Option<Held>,
     /// Off-screen target reused by the headless modes.
     scratch: Option<((u32, u32), wgpu::TextureView)>,
+    /// Hybrid .glb 3D mesh renderer for custom models in `models/<tool>.glb`.
+    meshes: crate::mesh::MeshRenderer,
+    /// Depth buffer reused for .glb 3D mesh rendering.
+    depth: Option<((u32, u32), wgpu::TextureView)>,
 }
 
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -309,13 +321,13 @@ impl Gpu {
             layout: pl.clone(),
             format,
             samples: ss,
-            ready: Default::default(),
+            ready: std::array::from_fn(|_| OnceLock::new()),
             wanted: AtomicUsize::new(0),
-            claimed: AtomicUsize::new(0),
+            claimed: [AtomicU64::new(0), AtomicU64::new(0)],
         });
         if !blocking {
-            let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
-            for _ in 0..(cores / 3).clamp(1, 3) {
+            let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+            for _ in 0..(cores * 2 / 3).clamp(3, 8) {
                 let t = tools.clone();
                 std::thread::spawn(move || t.compile_all());
             }
@@ -346,6 +358,7 @@ impl Gpu {
         });
         let held_bg = bind(&device, &layout, &held_globals, &sampler, [&dummy; 4]);
         let canvas = Self::make_canvas(&device, &queue, &layout, &globals, &sampler, &atlas, &panel, &dummy, &blank);
+        let meshes = crate::mesh::MeshRenderer::new(&device, &queue, &sampler, format, &crate::demo::NAMES);
         Ok(Self {
             p_decal: make(&decal, "vs", "fs", true, &[target(COLOR, over, all), target(SURF, over, all)]),
             p_cool: make(
@@ -381,6 +394,8 @@ impl Gpu {
             held_bg,
             held: None,
             scratch: None,
+            meshes,
+            depth: None,
         })
     }
 
@@ -466,9 +481,10 @@ impl Gpu {
         self.sheets.clear();
     }
 
-    /// Replace the UI texture. Call before `set_desktop`, which binds it.
+    /// Replace the UI texture and rebind it immediately so switching tabs keeps the damaged desktop.
     pub fn set_panel(&mut self, img: &Image) {
         self.panel = upload(&self.device, &self.queue, img);
+        self.canvas.ui_bg = bind(&self.device, &self.layout, &self.globals, &self.sampler, [&self.dummy, &self.dummy, &self.dummy, &self.panel]);
     }
 
     /// Choose what to ray march this frame. Returns the slice to draw, and the quad to show.
@@ -524,20 +540,37 @@ impl Gpu {
         self.tools.get(tool);
         start.elapsed().as_secs_f32()
     }
+    fn depth_view(&mut self, size: (u32, u32)) -> wgpu::TextureView {
+        if self.depth.as_ref().is_none_or(|(s, _)| *s != size) {
+            let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("mesh_depth"),
+                size: wgpu::Extent3d { width: size.0.max(1), height: size.1.max(1), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Depth32Float,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            self.depth = Some((size, tex.create_view(&Default::default())));
+        }
+        self.depth.as_ref().unwrap().1.clone()
+    }
+
     fn available(&self, tool: usize) -> bool {
-        self.blocking || self.tools.ready[tool].get().is_some()
+        self.blocking || self.meshes.has(tool) || self.tools.ready[tool].get().is_some()
     }
 
     /// Draw the missing menu icons, as far as their pipelines are ready.
     fn draw_icons(&mut self, f: &Frame, g: &Globals) {
-        let a = f.icon_area;
-        if self.sheets.iter().all(|s| s.area != a) {
+        let (k, a) = (f.icon_key, f.icon_area);
+        if self.sheets.iter().all(|s| s.key != k || s.area != a) {
             let view = self.target((a[2] as u32, a[3] as u32), self.format).create_view(&Default::default());
             let bind = bind(&self.device, &self.layout, &self.globals, &self.sampler, [&self.dummy, &self.dummy, &self.dummy, &view]);
-            self.sheets.push(Sheet { area: a, view, bind, ready: 0 });
+            self.sheets.push(Sheet { key: k, area: a, view, bind, ready: 0 });
         }
-        let Some(sheet) = self.sheets.iter().find(|s| s.area == a) else { return };
-        let missing: Vec<_> = f.icons.iter().filter(|(t, _)| sheet.ready >> t & 1 == 0).collect();
+        let Some(sheet) = self.sheets.iter().find(|s| s.key == k && s.area == a) else { return };
+        let missing: Vec<_> = f.icons.iter().filter(|(t, _)| (sheet.ready >> *t) & 1 == 0).collect();
         let todo: Vec<_> = missing.iter().filter(|(t, _)| self.available(*t)).collect();
         self.incomplete |= todo.len() < missing.len();
         if todo.is_empty() {
@@ -558,7 +591,9 @@ impl Gpu {
         let bg = bind(&self.device, &self.layout, &globals, &self.sampler, [&self.canvas.albedo, &self.canvas.surf, &self.dummy, &self.atlas]);
         let mut enc = self.device.create_command_encoder(&Default::default());
         let load = if sheet.ready == 0 { wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT) } else { wgpu::LoadOp::Load };
-        {
+        let sdf_todo: Vec<_> = todo.iter().enumerate().filter(|(_, (t, _))| !self.meshes.has(*t)).collect();
+        let mesh_todo: Vec<_> = todo.iter().filter(|(t, _)| self.meshes.has(*t)).collect();
+        if !sdf_todo.is_empty() || sheet.ready == 0 {
             let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &sheet.view,
@@ -569,14 +604,35 @@ impl Gpu {
             });
             p.set_bind_group(0, &bg, &[]);
             p.set_vertex_buffer(0, instances.slice(..));
-            for (i, (t, _)) in todo.iter().enumerate() {
+            for (i, (t, _)) in &sdf_todo {
                 p.set_pipeline(self.tools.get(*t));
-                p.draw(0..4, i as u32..i as u32 + 1);
+                p.draw(0..4, *i as u32..*i as u32 + 1);
+            }
+        }
+        if !mesh_todo.is_empty() {
+            let dtex = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("icon_mesh_depth"),
+                size: wgpu::Extent3d { width: (a[2] as u32).max(1), height: (a[3] as u32).max(1), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Depth32Float,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            let dv = dtex.create_view(&Default::default());
+            for (t, inst) in &mesh_todo {
+                let (fit_a, rect) = crate::game::glb_icon_fit(*t, inst);
+                let sx = (rect[0] - a[0]).max(0.0).floor() as u32;
+                let sy = (rect[1] - a[1]).max(0.0).floor() as u32;
+                let sw = (rect[2].ceil() as u32).min((a[2] as u32).saturating_sub(sx)).max(1);
+                let sh = (rect[3].ceil() as u32).min((a[3] as u32).saturating_sub(sy)).max(1);
+                self.meshes.draw(&self.device, &mut enc, &sheet.view, &dv, *t, fit_a, inst.b, a, false, Some([sx, sy, sw, sh]));
             }
         }
         self.queue.submit([enc.finish()]);
-        let done = todo.iter().fold(0, |m, (t, _)| m | 1 << t);
-        if let Some(s) = self.sheets.iter_mut().find(|s| s.area == a) {
+        let done = todo.iter().fold(0u128, |m, (t, _)| m | (1u128 << *t));
+        if let Some(s) = self.sheets.iter_mut().find(|s| s.key == k && s.area == a) {
             s.ready |= done;
         }
     }
@@ -601,7 +657,8 @@ impl Gpu {
         if !f.icons.is_empty() {
             self.draw_icons(f, &g);
         }
-        let held = self.plan_held(f);
+        let mesh_held = f.held.filter(|(t, _)| self.meshes.has(*t));
+        let held = if mesh_held.is_some() { None } else { self.plan_held(f) };
         if let Some((s, _)) = &held {
             let side = self.held.as_ref().map_or(1.0, |h| h.size as f32);
             g.view = [s.area[0], s.area[1], side, side];
@@ -619,9 +676,17 @@ impl Gpu {
         let ui = push(&f.ui);
         let shown = f.tools.iter().filter(|(k, _)| self.available(*k)).count();
         self.incomplete |= shown < f.tools.len();
-        let icon_quad = (!f.icons.is_empty())
-            .then(|| push(&[Inst { a: f.icon_area, b: [0.0, 0.0, 1.0, 1.0], c: [1.0, 0.0, 0.0, 0.0] }]));
-        let tools: Vec<_> = f.tools.iter().filter(|(k, _)| self.available(*k)).map(|(k, i)| (*k, push(std::slice::from_ref(i)))).collect();
+        let icon_quad = (!f.icons.is_empty()).then(|| {
+            let q = f.icon_quad.unwrap_or(Inst { a: f.icon_area, b: [0.0, 0.0, 1.0, 1.0], c: [1.0, 0.0, 0.0, 0.0] });
+            push(&[q])
+        });
+        let tools: Vec<_> = f
+            .tools
+            .iter()
+            .filter(|(k, _)| self.available(*k) && !self.meshes.has(*k))
+            .map(|(k, i)| (*k, push(std::slice::from_ref(i))))
+            .collect();
+        let mesh_tools: Vec<_> = f.tools.iter().copied().filter(|(k, _)| self.meshes.has(*k)).collect();
         let slice = held.as_ref().map(|(s, _)| push(&[s.pose]));
         let held_quad = held.as_ref().map(|(_, q)| push(&[*q]));
         let top = push(&f.ui_top);
@@ -723,32 +788,51 @@ impl Gpu {
                     p.draw(0..4, parts);
                 }
             }
-            for (range, before) in [(ui, true), (top, false)] {
-                if !range.is_empty() {
-                    p.set_pipeline(&self.p_ui);
-                    p.set_bind_group(0, &self.canvas.ui_bg, &[]);
-                    p.draw(0..4, range);
-                    p.set_bind_group(0, &self.canvas.view_bg, &[]);
-                }
-                if before {
-                    if let (Some(q), Some(s)) = (&icon_quad, self.sheets.iter().find(|s| s.area == f.icon_area)) {
-                        p.set_pipeline(&self.p_ui);
-                        p.set_bind_group(0, &s.bind, &[]);
-                        p.draw(0..4, q.clone());
-                        p.set_bind_group(0, &self.canvas.view_bg, &[]);
-                    }
-                    for (k, r) in &tools {
-                        p.set_pipeline(self.tools.get(*k));
-                        p.draw(0..4, r.clone());
-                    }
-                    if let (Some(q), Some(h)) = (&held_quad, &self.held) {
-                        p.set_pipeline(&self.p_ui);
-                        p.set_bind_group(0, &h.binds[h.front], &[]);
-                        p.draw(0..4, q.clone());
-                        p.set_bind_group(0, &self.canvas.view_bg, &[]);
-                    }
-                }
+            if !ui.is_empty() {
+                p.set_pipeline(&self.p_ui);
+                p.set_bind_group(0, &self.canvas.ui_bg, &[]);
+                p.draw(0..4, ui);
+                p.set_bind_group(0, &self.canvas.view_bg, &[]);
             }
+            if let (Some(q), Some(s)) = (&icon_quad, self.sheets.iter().find(|s| s.key == f.icon_key && s.area == f.icon_area)) {
+                p.set_pipeline(&self.p_ui);
+                p.set_bind_group(0, &s.bind, &[]);
+                p.draw(0..4, q.clone());
+                p.set_bind_group(0, &self.canvas.view_bg, &[]);
+            }
+            for (k, r) in &tools {
+                p.set_pipeline(self.tools.get(*k));
+                p.draw(0..4, r.clone());
+            }
+            if let (Some(q), Some(h)) = (&held_quad, &self.held) {
+                p.set_pipeline(&self.p_ui);
+                p.set_bind_group(0, &h.binds[h.front], &[]);
+                p.draw(0..4, q.clone());
+                p.set_bind_group(0, &self.canvas.view_bg, &[]);
+            }
+        }
+        // Pass 2: GLB 3D meshes render BEFORE ui_top so overlays/borders/tooltips always stay on top
+        if !mesh_tools.is_empty() || mesh_held.is_some() {
+            let dv = self.depth_view(size);
+            let sv = [0.0, 0.0, size.0 as f32, size.1 as f32];
+            for (k, inst) in &mesh_tools {
+                let a = if inst.a[3] > 0.5 { crate::game::glb_icon_fit(*k, inst).0 } else { inst.a };
+                self.meshes.draw(&self.device, &mut enc, view, &dv, *k, a, inst.b, sv, false, None);
+            }
+            if let Some((k, inst)) = mesh_held {
+                self.meshes.draw(&self.device, &mut enc, view, &dv, k, inst.a, inst.b, sv, false, None);
+            }
+        }
+        // Pass 3: Top UI overlays (toolbar highlights, tooltips, sticky header, Esc banner)
+        if !top.is_empty() {
+            let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                color_attachments: &[load(view)],
+                ..Default::default()
+            });
+            p.set_vertex_buffer(0, self.instances.slice(..));
+            p.set_pipeline(&self.p_ui);
+            p.set_bind_group(0, &self.canvas.ui_bg, &[]);
+            p.draw(0..4, top);
         }
         self.queue.submit([enc.finish()]);
     }
@@ -950,6 +1034,7 @@ mod tests {
         ] {
             check(name, format!("{common}\n{src}"));
         }
+        check("mesh", include_str!("shaders/mesh.wgsl").to_string());
         for tool in 0..TOOLS {
             let src = tool_source(include_str!("shaders/tool.wgsl"), tool);
             assert!(!src.contains("TOOL == 0)") && src.contains("default: {}"), "layout of tool.wgsl changed");

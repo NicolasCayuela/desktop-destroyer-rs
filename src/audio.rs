@@ -57,11 +57,12 @@ impl Mixer {
         }
         let sfx = &self.sfx;
         self.voices.retain(|v| (v.pos as usize) < sfx[v.sound].len());
+        let k = (0.003 * step).min(1.0);
         for i in 0..Loop::COUNT {
             let (g, t) = (&mut self.loop_gain[i], self.loop_goal[i]);
-            // about 8 ms to follow the trigger
-            g[0] += (t[0] - g[0]) * 0.003;
-            g[1] += (t[1] - g[1]) * 0.003;
+            // about 8 ms to follow the trigger, independent of output sample rate
+            g[0] += (t[0] - g[0]) * k;
+            g[1] += (t[1] - g[1]) * k;
             let buf = &self.loops[i];
             if g[0] + g[1] > 1e-4 {
                 let s = at(buf, self.loop_pos[i], true);
@@ -120,11 +121,36 @@ impl Audio {
 
     pub fn update(&self, sfx: &[(Sfx, f32, f32)], loops: &[(f32, f32); Loop::COUNT]) {
         let mut m = self.mixer.lock().unwrap();
+        // Coalesce identical SFX triggered on the same frame to avoid phase-stacking clipping
+        let mut batch: Vec<(usize, f32, f32)> = Vec::with_capacity(sfx.len());
         for &(s, vol, pan) in sfx {
-            if m.voices.len() == MAX_VOICES {
-                m.voices.remove(0);
+            let id = s.index();
+            if let Some(prev) = batch.iter_mut().find(|b| b.0 == id) {
+                if vol > prev.1 {
+                    prev.1 = vol;
+                    prev.2 = pan;
+                }
+            } else {
+                batch.push((id, vol, pan));
             }
-            m.voices.push(Voice { sound: s.index(), pos: 0.0, gain: gains((vol, pan)) });
+        }
+        for (id, vol, pan) in batch {
+            if m.voices.len() == MAX_VOICES {
+                // Steal the voice closest to finishing instead of index 0
+                let victim = m
+                    .voices
+                    .iter()
+                    .enumerate()
+                    .max_by(|(_, a), (_, b)| {
+                        let pa = a.pos / m.sfx[a.sound].len().max(1) as f32;
+                        let pb = b.pos / m.sfx[b.sound].len().max(1) as f32;
+                        pa.total_cmp(&pb)
+                    })
+                    .map(|(i, _)| i)
+                    .unwrap_or(0);
+                m.voices.swap_remove(victim);
+            }
+            m.voices.push(Voice { sound: id, pos: 0.0, gain: gains((vol, pan)) });
         }
         m.loop_goal = loops.map(gains);
     }

@@ -46,6 +46,7 @@ fn seg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; re
     if (k == 1) { a = smoothstep(0.2, 0.0, abs(v.uv.y)) * smoothstep(1.0, 0.7, abs(v.uv.x)); }
     if (k == 2) { a = smoothstep(0.5, 0.25, abs(v.uv.y)) * smoothstep(1.0, 0.8, abs(v.uv.x)); }
     if (k == 5) { a = max(smoothstep(0.3, 0.1, length(v.uv * vec2f(0.35, 1.0))), smoothstep(0.08, 0.02, legs(v.uv, v.c.w))); }
+    if (k == 12) { let tip = max(abs(cos(v.b.w * 9.0)), 0.08); a = smoothstep(1.0, 0.85, length(vec2f(v.uv.x, v.uv.y / tip))); }
     return vec4f(0.0, 0.0, 0.0, a * 0.42 / (1.0 + v.z * 0.25));
 }
 fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down like uv
@@ -116,9 +117,9 @@ fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down
             let c = mix(vec3f(0.05, 0.02, 0.01), lit(n, base, 0.0, v.b.x), cover);
             return vec4f(gam(c), 1.0) * max(leg, cover);
         }
-        case 6: { // smoke
+        case 6: { // smoke (with soft circular guard to prevent square quad clipping)
             let n = fbm(uv * 1.8 + vec2f(seed * 30.0, G.time * 0.5));
-            let a = smoothstep(1.0, 0.1, r + (n - 0.5) * 0.9) * sin(clamp(life, 0.0, 1.0) * 3.14159) * v.c.w;
+            let a = smoothstep(1.0, 0.1, r + (n - 0.5) * 0.9) * smoothstep(1.0, 0.72, r) * sin(clamp(life, 0.0, 1.0) * 3.14159) * v.c.w;
             return vec4f(v.c.rgb * (0.6 + 0.7 * n), 1.0) * a;
         }
         case 7: { // spark
@@ -131,9 +132,10 @@ fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down
             let k = max(0.0, 1.0 - r / star) * (1.0 - life);
             return vec4f(mix(vec3f(1.0, 0.45, 0.08), vec3f(1.0, 0.97, 0.75), smoothstep(0.1, 0.5, k)) * smoothstep(0.0, 0.25, k), smoothstep(0.1, 0.5, k) * 0.8);
         }
-        case 9: { // phaser beam
+        case 9: { // phaser / ray / tool beam with smooth horizontal end-cap fade
             let y = uv.y + (vnoise(vec2f(uv.x * 14.0 + G.time * 40.0, seed * 9.0)) - 0.5) * 0.22;
-            let f = 1.0 - life; let core = exp(-y * y * 90.0) * f; let halo = exp(-y * y * 11.0) * f * (1.0 - smoothstep(0.7, 1.0, abs(y)));
+            let cap = smoothstep(1.0, 0.78, abs(uv.x));
+            let f = (1.0 - life) * cap; let core = exp(-y * y * 90.0) * f; let halo = exp(-y * y * 11.0) * f * (1.0 - smoothstep(0.7, 1.0, abs(y)));
             return vec4f(v.c.rgb * halo * 0.8 + vec3f(1.0) * core, core * 0.9);
         }
         case 10: { // water

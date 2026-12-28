@@ -2,3 +2,8 @@
 
 # Original game files: local only, never committed
 /re/
+
+# Local third-party 3D models: never committed to the public repo
+/models/*.glb
+/models/*.gltf
+/models/*.rot

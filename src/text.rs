@@ -1,7 +1,8 @@
 //! CPU-drawn pictures: title window, tool menu and stamp motifs. Fonts come from the system.
 
-use crate::game::{Board, Game};
+use crate::game::{Board, Game, PER_TAB, TABS, TAB_NAMES, TAB_TOOLS};
 use crate::gpu::Image;
+use crate::sim::TOOLS;
 use fontdue::{Font, FontSettings};
 
 pub struct Fonts {
@@ -27,41 +28,87 @@ pub fn logo() -> Image {
     Image { w: i.width, h: i.height, px }
 }
 
-/// Pixels per unit of the title layout, and its corner.
-fn title_scale(w: u32, h: u32) -> (f32, [f32; 2]) {
-    let s = (w as f32 / 760.0).min(h as f32 / 600.0);
-    (s, [(w as f32 - 760.0 * s) / 2.0, (h as f32 - 600.0 * s) / 2.0])
+/// Layout of the scrollable all-80-tools title screen.
+#[derive(Clone, Copy)]
+pub struct TitleLayout {
+    pub w: f32,
+    pub h: f32,
+    pub s: f32,
+    pub ox: f32,
+    pub cell: f32,
+    pub header_h: f32,
+    pub sec_h: f32,
+    pub content_h: f32,
+    pub max_scroll: f32,
 }
-/// The tools offered by the title window.
-pub fn title_board(w: u32, h: u32) -> Board {
-    let (s, [ox, oy]) = title_scale(w, h);
-    let cell = (29.0 * s).floor().max(1.0);
-    Board { at: [(ox + 380.0 * s - 12.0 * cell).round(), (oy + 204.0 * s).round()], cell }
+
+impl TitleLayout {
+    pub fn new(w: u32, h: u32) -> Self {
+        let (wf, hf) = (w as f32, h as f32);
+        let s = (wf / 920.0).min(hf / 700.0).max(0.5);
+        let cell = ((wf - 44.0) / 20.0).floor().max(16.0);
+        let ox = ((wf - 20.0 * cell) / 2.0).round();
+        let header_h = (154.0 * s).round();
+        let sec_h = (11.35 * cell).round();
+        let content_h = (TABS as f32 * sec_h + 0.6 * cell).ceil();
+        let max_scroll = (content_h - (hf - header_h)).max(0.0);
+        Self { w: wf, h: hf, s, ox, cell, header_h, sec_h, content_h, max_scroll }
+    }
+    /// Sub-tab jump pill rectangle in the fixed top header.
+    pub fn tab_rect(&self, tab: usize) -> [f32; 4] {
+        let tw = 5.0 * self.cell;
+        let th = (32.0 * self.s).round();
+        [self.ox + tab as f32 * tw + 2.0, self.header_h - th - 6.0, tw - 4.0, th]
+    }
+    pub fn hit_tab(&self, mouse: [f32; 2]) -> Option<usize> {
+        (0..TABS).find(|&t| {
+            let [x, y, w, h] = self.tab_rect(t);
+            mouse[0] >= x && mouse[0] < x + w && mouse[1] >= y && mouse[1] < y + h
+        })
+    }
+    pub fn section_scroll(&self, tab: usize) -> f32 {
+        (tab as f32 * self.sec_h).min(self.max_scroll)
+    }
+    /// Slot rectangle in scrollable content coordinates (y = 0 at top of content).
+    pub fn slot_in_content(&self, tab: usize, slot: usize) -> [f32; 4] {
+        let c = self.cell;
+        let x = self.ox + (slot % 5) as f32 * 4.0 * c;
+        let y = tab as f32 * self.sec_h + 1.05 * c + (slot / 5) as f32 * 2.5 * c;
+        [x, y, 4.0 * c, 2.5 * c]
+    }
+    /// Returns `(tool_id, screen_rect)` if the pointer is over a visible tool slot.
+    pub fn hit_tool(&self, mouse: [f32; 2], scroll: f32) -> Option<(usize, [f32; 4])> {
+        if mouse[1] < self.header_h || mouse[1] > self.h {
+            return None;
+        }
+        let cy = mouse[1] - self.header_h + scroll;
+        for tab in 0..TABS {
+            for slot in 0..TAB_TOOLS[tab].len() {
+                let [x, y, w, h] = self.slot_in_content(tab, slot);
+                if mouse[0] >= x && mouse[0] < x + w && cy >= y && cy < y + h {
+                    return Some((TAB_TOOLS[tab][slot], [x, y - scroll + self.header_h, w, h]));
+                }
+            }
+        }
+        None
+    }
 }
 
 const NAVY: [u8; 3] = [40, 0, 84];
 const WHITE: [u8; 3] = [255, 255, 255];
 const YELLOW: [u8; 3] = [255, 255, 60];
 
-pub const TOOL_NAMES: [&str; 18] = [
-    "1: Hammer",
-    "2: Chain-saw",
-    "3: Machine gun",
-    "4: Flame-thrower",
-    "5: Color-thrower",
-    "6: Phaser",
-    "7: Stamp",
-    "8: Termites",
-    "9: Washing",
-    "S1: Anvil",
-    "S2: Cream pie",
-    "S3: Black hole",
-    "S4: Bomb duck",
-    "S5: Cat paw",
-    "S6: Magnet",
-    "S7: Coffee",
-    "S8: Plunger",
-    "S9: Bowling",
+pub const TOOL_NAMES: [&str; TOOLS] = [
+    "Hammer", "Chain-saw", "Machine gun", "Flame-thrower", "Color-thrower", "Phaser", "Stamp", "Termites", "Washing",
+    "Anvil", "Cream pie", "Black hole", "Bomb duck", "Cat paw", "Magnet", "Coffee", "Plunger", "Bowling",
+    "Axe", "Frying pan", "Boxing glove", "Fly swatter", "Piano", "Meteorite", "Egg", "Snowball",
+    "Katana", "Drill", "Scissors", "Magnifier", "Spray paint", "Paint roller", "Rainbow pen", "Ketchup",
+    "Acid", "Slime bucket", "Freeze ray", "Eraser", "Vacuum", "Bowling pin", "Lipstick", "Shotgun",
+    "Nail gun", "Lightning wand", "Firework", "Dynamite", "Big red button", "Chicken", "BSOD USB", "Steamroller",
+    "Ray Gun", "Thundergun", "Monkey Bomb", "Portal Gun", "Gravity Gun", "Tool Gun", "Crowbar", "Lightsaber",
+    "Diamond Pickaxe", "Gauntlet", "Poke Ball", "Pikachu", "Green Shell", "Boomerang", "Arm Cannon", "Kirby",
+    "Sackboy", "Blades of Chaos", "Keyblade", "TNT Crate", "Energy Sword", "Needler", "Creeper", "BFG 9000",
+    "C4 Bomb", "Holy Grenade", "Super Sheep", "Sonic", "Pac-Man", "Tetromino",
 ];
 
 impl Image {
@@ -135,55 +182,103 @@ impl Fonts {
         })
     }
 
-    /// Names of the tools under the icons of a `Board`.
-    fn names(&self, img: &mut Image, b: Board) {
+    /// Tab bar and tool names of one tab on a `Board`.
+    fn names(&self, img: &mut Image, b: Board, tab: usize) {
         let c = b.cell;
-        for (i, n) in TOOL_NAMES.iter().enumerate() {
-            let [x, y, ..] = b.slot(i);
-            text(img, &self.sans, n, c * 0.44, x + 2.0 * c, y + 2.78 * c, 0.5, WHITE);
+        for t in 0..TABS {
+            let [tx, ty, tw, th] = b.tab_rect(t);
+            let bg = if t == tab { [92, 24, 165] } else { [34, 4, 72] };
+            img.rect(tx as i32, ty as i32, tw as i32, th as i32, bg);
+            let col = if t == tab { YELLOW } else { [190, 175, 220] };
+            text(img, &self.sans, TAB_NAMES[t], c * 0.42, tx + tw * 0.5, ty + th * 0.68, 0.5, col);
         }
-        img.rect((b.at[0] + 11.98 * c) as i32, b.at[1] as i32, (c * 0.05).ceil() as i32, (9.0 * c) as i32, [120, 80, 170]);
+        img.rect(b.at[0] as i32, (b.at[1] + c) as i32, (20.0 * c) as i32, (c * 0.05).ceil() as i32, [150, 110, 210]);
+        for s in 0..TAB_TOOLS[tab].len() {
+            let tool = TAB_TOOLS[tab][s];
+            let [x, y, ..] = b.slot(s);
+            text(img, &self.sans, TOOL_NAMES[tool], c * 0.40, x + 2.0 * c, y + 2.30 * c, 0.5, WHITE);
+        }
     }
 
-    /// Title window, laid out on a 760 x 600 grid. Icons are drawn on top by the GPU.
+    /// Title window texture: fixed header on top + all 4 sections (79 tools) stacked below for scrolling.
     pub fn intro(&self, w: u32, h: u32) -> Image {
-        let mut img = Image::filled(w, h, [NAVY[0], NAVY[1], NAVY[2], 255]);
-        let (s, [ox, oy]) = title_scale(w, h);
-        img.paste(&logo(), ox + 34.0 * s, oy + 20.0 * s, 136.0 * s);
-        let b = title_board(w, h);
-        let c = b.cell;
-        img.rect((b.at[0] - c * 0.2) as i32, (b.at[1] - c * 0.2) as i32, (c * 24.4) as i32, (c * 9.4) as i32, [54, 8, 106]);
-        self.names(&mut img, b);
-        let mut t = |f: &Font, txt: &str, px: f32, x: f32, y: f32, a: f32, c| text(&mut img, f, txt, px * s, ox + x * s, oy + y * s, a, c);
-        t(&self.serif, "Desktop Destroyer", 60.0, 460.0, 72.0, 0.5, YELLOW);
-        t(&self.serif, "A ray-traced tribute, written in Rust", 22.0, 460.0, 104.0, 0.5, [90, 235, 110]);
-        t(&self.serif, "After Desktop Games (2000) by Ing. Miroslav Němeček, Gemtree Software", 17.5, 460.0, 134.0, 0.5, [255, 150, 60]);
-        t(&self.sans, "Classic tools: 1 to 9", 15.0, 206.0, 186.0, 0.5, YELLOW);
-        t(&self.sans, "Silly tools: Shift + 1 to 9", 15.0, 554.0, 186.0, 0.5, YELLOW);
-        t(&self.serif, "Pick a tool to start smashing, or press any key", 25.0, 380.0, 515.0, 0.5, [190, 190, 255]);
-        t(&self.sans, "left button = action     right button = menu     wheel = next tool", 15.0, 380.0, 550.0, 0.5, WHITE);
-        t(&self.sans, "Tab = show or hide the toolbar     Esc = quit", 15.0, 380.0, 575.0, 0.5, WHITE);
+        let l = TitleLayout::new(w, h);
+        let total_h = (l.header_h + l.content_h).ceil() as u32;
+        let mut img = Image::filled(w, total_h, [NAVY[0], NAVY[1], NAVY[2], 255]);
+        let s = l.s;
+        // Fixed top header (0..header_h)
+        img.rect(0, 0, w as i32, l.header_h as i32, [30, 0, 66]);
+        img.paste(&logo(), l.ox + 8.0 * s, 10.0 * s, 94.0 * s);
+        let cx = l.w * 0.5 + 32.0 * s;
+        text(&mut img, &self.serif, "Desktop Destroyer", 46.0 * s, cx, 50.0 * s, 0.5, YELLOW);
+        text(&mut img, &self.serif, "78 ray-marched 3D tools — scroll or click a category", 17.5 * s, cx, 78.0 * s, 0.5, [90, 235, 110]);
+        text(&mut img, &self.sans, "Click = play   |   Wheel = scroll   |   Esc = return here", 13.5 * s, cx, 102.0 * s, 0.5, [210, 200, 240]);
+        let pill_colors = [[82, 26, 150], [110, 32, 130], [130, 38, 60], [32, 78, 155]];
+        for t in 0..TABS {
+            let [tx, ty, tw, th] = l.tab_rect(t);
+            img.rect(tx as i32, ty as i32, tw as i32, th as i32, pill_colors[t]);
+            text(&mut img, &self.sans, TAB_NAMES[t], 14.5 * s, tx + tw * 0.5, ty + th * 0.68, 0.5, YELLOW);
+        }
+        img.rect(0, (l.header_h - 2.0) as i32, w as i32, 2, [150, 110, 215]);
+        // Scrollable content (header_h .. total_h): all 4 sections stacked vertically
+        let c = l.cell;
+        for tab in 0..TABS {
+            let sy = l.header_h + tab as f32 * l.sec_h;
+            img.rect(l.ox as i32, (sy + 0.12 * c) as i32, (20.0 * c) as i32, (0.85 * c) as i32, pill_colors[tab]);
+            text(&mut img, &self.sans, TAB_NAMES[tab], c * 0.46, l.ox + 0.45 * c, sy + 0.72 * c, 0.0, YELLOW);
+            img.rect(l.ox as i32, (sy + 1.02 * c) as i32, (20.0 * c) as i32, (10.0 * c) as i32, [50, 8, 98]);
+            for slot in 0..TAB_TOOLS[tab].len() {
+                let tool = TAB_TOOLS[tab][slot];
+                let [x, y, sw, sh] = l.slot_in_content(tab, slot);
+                // Crisp clickable card background for each tool
+                img.rect((x + 3.0) as i32, (l.header_h + y + 3.0) as i32, (sw - 6.0) as i32, (sh - 6.0) as i32, [64, 14, 120]);
+                text(&mut img, &self.sans, TOOL_NAMES[tool], c * 0.38, x + 2.0 * c, l.header_h + y + 2.28 * c, 0.5, WHITE);
+            }
+        }
         img
     }
 
-    /// Tool menu, 24 x 10 cells of `u` pixels, and the toolbar below it. Icons are drawn on top by the GPU.
-    pub fn menu(&self, u: f32) -> Image {
+    /// Tool menu, 20 x 12 cells of `u` pixels, and the toolbar below it. Icons are drawn on top by the GPU.
+    pub fn menu(&self, u: f32, tab: usize) -> Image {
         let [w, h] = Game::panel_size(u);
         let mut img = Image::filled(w as u32, h as u32, [NAVY[0], NAVY[1], NAVY[2], 255]);
-        self.names(&mut img, Board { at: [0.0; 2], cell: u });
-        img.rect(0, (9.0 * u) as i32, (24.0 * u) as i32, (u * 0.05).ceil() as i32, WHITE);
-        for (s, x) in [("right button = back", 3.2), ("S1 = Shift + 1", 9.2), ("Tab = toolbar", 15.0), ("Esc = quit", 20.6)] {
-            text(&mut img, &self.sans, s, u * 0.44, x * u, 9.66 * u, 0.5, YELLOW);
+        self.names(&mut img, Board { at: [0.0; 2], cell: u }, tab);
+        img.rect(0, (11.0 * u) as i32, (20.0 * u) as i32, (u * 0.05).ceil() as i32, WHITE);
+        for (s, x) in [("right = back", 2.6), ("F1-F4 = tabs", 7.6), ("Tab = toolbar", 12.6), ("Esc = title", 17.4)] {
+            text(&mut img, &self.sans, s, u * 0.40, x * u, 11.65 * u, 0.5, YELLOW);
         }
-        let ([cw, ch], top) = (Game::dock_cell(u), 10.0 * u);
+        let ([cw, ch], top) = (Game::dock_cell(u), 12.0 * u);
         // the toolbar lets the desktop shine through
         let row = w as usize * 4;
         img.px[top as usize * row..].as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 205);
-        for (i, n) in TOOL_NAMES.iter().enumerate() {
-            let key = n.split(':').next().unwrap_or_default();
-            text(&mut img, &self.sans, key, u * 0.34, (i as f32 + 0.5) * cw, top + ch - u * 0.1, 0.5, WHITE);
+        // Left '<' and Right '>' paging arrows on the toolbar + continuous numbering (1..20, 21..40, 41..60, 61..79)
+        img.rect(0, top as i32, cw as i32, ch as i32, [76, 20, 145]);
+        text(&mut img, &self.sans, "<", u * 0.65, cw * 0.5, top + ch * 0.68, 0.5, YELLOW);
+        let right_x = (PER_TAB + 1) as f32 * cw;
+        img.rect(right_x as i32, top as i32, cw as i32, ch as i32, [76, 20, 145]);
+        text(&mut img, &self.sans, ">", u * 0.65, right_x + cw * 0.5, top + ch * 0.68, 0.5, YELLOW);
+        let base = tab * PER_TAB;
+        for s in 0..TAB_TOOLS[tab].len() {
+            let lbl = format!("{}", base + s + 1);
+            text(&mut img, &self.sans, &lbl, u * 0.30, (s as f32 + 1.5) * cw, top + ch - u * 0.1, 0.5, WHITE);
         }
-        img.rect((9.0 * cw) as i32, top as i32, (u * 0.04).ceil() as i32, ch as i32, [150, 110, 200]);
+        // Top notification banner strip at y = top + ch (width 15.5 * u, height u)
+        let notif_y = (top + ch) as usize;
+        let notif_w = (15.5 * u).min(w) as i32;
+        img.rect(0, notif_y as i32, notif_w, u as i32, [28, 8, 62]);
+        img.rect(0, notif_y as i32, notif_w, 2, [255, 230, 60]);
+        img.rect(0, (notif_y as f32 + u - 2.0) as i32, notif_w, 2, [255, 230, 60]);
+        img.px[notif_y * row..].as_chunks_mut::<4>().0.iter_mut().for_each(|p| p[3] = 230);
+        text(
+            &mut img,
+            &self.sans,
+            "Press Esc to return and pick another tool",
+            u * 0.44,
+            notif_w as f32 * 0.5,
+            notif_y as f32 + u * 0.68,
+            0.5,
+            YELLOW,
+        );
         img
     }
 
