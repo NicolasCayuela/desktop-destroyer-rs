@@ -2483,10 +2483,10 @@ impl Sim {
                 self.kill_termites(x, y, 2.8);
                 self.play(Sfx::Clang, 1.0, x);
                 self.shake = self.shake.max(0.50);
-                // Sizzling hot cast-iron pan dent + scorch heat
+                // Sizzling hot cast-iron pan dent + subtle charred scorch mark (case 3 = scorch!)
                 let sc_a = self.rng.f() * TAU;
                 self.mark(15, x, y, [2.4, 2.4], 0.0, [0.50, 0.42, 0.0, 0.0]);
-                self.mark(4, x, y, [2.1, 2.1], sc_a, [0.45, 0.0, 0.0, 0.0]);
+                self.mark(3, x, y, [1.85, 1.85], sc_a, [0.35, 0.0, 0.0, 0.0]);
                 // Comic knockback: send nearby props flying!
                 for p in &mut self.props {
                     let (dx, dy) = (p.pos[0] - x, p.pos[1] - y);
