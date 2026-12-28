@@ -99,7 +99,7 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
         case 6: { // stamp print
             let cell = floor(v.c.w + 0.5);
             let q = (v.uv * 0.5 + 0.5);
-            let ink = textureSampleLevel(t_extra, smp, vec2f((q.x + cell) / 10.0, q.y), 0.0).r;
+            let ink = textureSampleLevel(t_extra, smp, vec2f((q.x + cell) / 12.0, q.y), 0.0).r;
             let worn = smoothstep(0.18, 0.5, fbm(sp * 6.0) + 0.12);
             o.col = vec4f(v.c.rgb, ink * worn * 0.94);
             o.surf = vec4f(0.008, 0.35, 0.0, ink * worn * 0.8);
@@ -235,15 +235,12 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 o.col = vec4f(select(vec3f(0.78), vec3f(0.95), chk == 0), a);
                 o.surf = vec4f(-0.08, 0.05, 0.0, a);
             } else if (mode == 2) {
-                let b = smoothstep(1.0, 0.94, max(abs(v.uv.x), abs(v.uv.y)));
-                // iconic ":(" sad face on the left + white BSOD text lines below
-                let eye1 = length(v.uv - vec2f(-0.58, -0.44)) < 0.055;
-                let eye2 = length(v.uv - vec2f(-0.58, -0.22)) < 0.055;
-                let frown = abs(length(v.uv - vec2f(-0.22, -0.33)) - 0.24) < 0.045 && v.uv.x < -0.34;
-                let sad = select(0.0, 1.0, eye1 || eye2 || frown);
-                let line = step(0.55, fract(v.uv.y * 7.0)) * step(abs(v.uv.x), 0.78) * step(0.05, v.uv.y) * step(0.22, hash2(floor(v.uv * vec2f(16.0, 7.0)) + seed * 10.0));
-                o.col = vec4f(mix(vec3f(0.0, 0.36, 0.84), vec3f(0.96, 0.98, 1.0), max(sad, line * 0.85)), b * 0.97);
-                o.surf = vec4f(0.0, 0.1, 0.0, b);
+                // Authentic Windows 10/11 Blue Screen of Death with real Segoe UI text & QR code (cells 10..12 of t_extra)!
+                let b = smoothstep(1.0, 0.992, max(abs(v.uv.x), abs(v.uv.y)));
+                let q = v.uv * 0.5 + 0.5;
+                let ink = textureSampleLevel(t_extra, smp, vec2f((10.0 + q.x * 2.0) / 12.0, q.y), 0.0).r;
+                o.col = vec4f(mix(vec3f(0.0, 0.47, 0.84), vec3f(1.0, 1.0, 1.0), ink), b * 0.99);
+                o.surf = vec4f(0.0, 0.05, 0.0, b);
             } else if (mode == 3) {
                 let d = max(abs(v.uv.x), abs(v.uv.y));
                 let a = smoothstep(1.0, 0.95, d);

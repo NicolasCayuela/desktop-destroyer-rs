@@ -282,17 +282,18 @@ impl Fonts {
         img
     }
 
-    /// Ten 256-pixel stamp motifs side by side, white ink on black.
+    /// Ten 256-pixel stamp motifs + a 512x256 authentic Segoe UI BSOD texture (cells 10..12), white ink on black.
     pub fn stamps(&self) -> Image {
         const S: i32 = 256;
-        let mut img = Image::filled(2560, 256, [0, 0, 0, 255]);
+        const W: i32 = 3072; // 12 cells * 256
+        let mut img = Image::filled(W as u32, 256, [0, 0, 0, 255]);
         let mut shape = |cell: i32, f: &dyn Fn(f32, f32) -> bool| {
             for y in 0..S * 3 {
                 for x in 0..S * 3 {
                     let q = |v: i32| (v as f32 + 0.5) / (S * 3) as f32 * 2.0 - 1.0;
                     if f(q(x), q(y)) {
                         // 3x3 supersampling accumulated in the alpha-free channels
-                        let i = ((y / 3) * 2560 + cell * S + x / 3) as usize * 4;
+                        let i = ((y / 3) * W + cell * S + x / 3) as usize * 4;
                         for k in 0..3 {
                             img.px[i + k] = img.px[i + k].saturating_add(29);
                         }
@@ -354,6 +355,42 @@ impl Fonts {
         line(4, "OOPS", 0.55, 0.34);
         line(9, "FORMAT C:", -0.28, 0.80);
         line(9, "IN PROGRESS", 0.28, 0.80);
+        // Cells 10..12 (512x256): authentic Windows 10/11 Blue Screen of Death with real Segoe UI text & QR code!
+        let bx = 10.0 * S as f32;
+        text(&mut img, &self.sans, ":(", 68.0, bx + 42.0, 82.0, 0.0, WHITE);
+        text(&mut img, &self.sans, "Your PC ran into a problem and needs to restart. We're", 15.5, bx + 44.0, 114.0, 0.0, WHITE);
+        text(&mut img, &self.sans, "just collecting some error info, and then we'll restart for you.", 15.5, bx + 44.0, 134.0, 0.0, WHITE);
+        text(&mut img, &self.sans, "100% complete", 15.5, bx + 44.0, 160.0, 0.0, WHITE);
+        // Crisp 15x15 QR code on bottom-left (white border + 3 corner finder patterns + data modules)
+        let (qx0, qy0, cell_px) = (10 * S + 44, 174, 4);
+        img.rect(qx0 - 4, qy0 - 4, 15 * cell_px + 8, 15 * cell_px + 8, WHITE);
+        let mut qr_seed = 0x5A3Cu32;
+        for gy in 0..15 {
+            for gx in 0..15 {
+                let finder = |ox: i32, oy: i32| {
+                    let (dx, dy) = (gx - ox, gy - oy);
+                    if dx >= 0 && dx < 5 && dy >= 0 && dy < 5 {
+                        Some(dx == 0 || dx == 4 || dy == 0 || dy == 4 || (dx == 2 && dy == 2))
+                    } else {
+                        None
+                    }
+                };
+                let dark = finder(0, 0)
+                    .or_else(|| finder(10, 0))
+                    .or_else(|| finder(0, 10))
+                    .unwrap_or_else(|| {
+                        qr_seed = qr_seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                        (qr_seed >> 24) & 1 == 0
+                    });
+                if dark {
+                    img.rect(qx0 + gx * cell_px, qy0 + gy * cell_px, cell_px, cell_px, [0, 0, 0]);
+                }
+            }
+        }
+        text(&mut img, &self.sans, "For more information about this issue and possible fixes, visit", 10.5, bx + 118.0, 186.0, 0.0, WHITE);
+        text(&mut img, &self.sans, "https://www.windows.com/stopcode", 10.5, bx + 118.0, 200.0, 0.0, WHITE);
+        text(&mut img, &self.sans, "If you call a support person, give them this info:", 10.0, bx + 118.0, 218.0, 0.0, WHITE);
+        text(&mut img, &self.sans, "Stop code: CRITICAL_PROCESS_DIED", 10.5, bx + 118.0, 232.0, 0.0, WHITE);
         img
     }
 }

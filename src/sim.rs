@@ -2776,9 +2776,16 @@ impl Sim {
             }
             BSOD_USB if click => {
                 self.press = 1.0;
+                self.motif += 1;
                 self.play(Sfx::ErrorChime, 0.95, x);
                 self.zap = ([x, y], 1.0);
-                self.mark(18, x, y, [5.8, 3.6], 0.0, [0.0, 0.0, 0.0, 2.0]);
+                self.sparks(x, y, 10, 12.0, [0.1, 0.65, 1.0, 1.0]);
+                // 1st/2nd click: crisp 2:1 Windows 11 BSOD window; every 3rd click: FULL-SCREEN BSOD!
+                if self.motif % 3 == 0 {
+                    self.mark(18, self.w * 0.5, self.h * 0.5, [self.w / u * 0.51, self.h / u * 0.51], 0.0, [0.0, 0.0, 0.0, 2.0]);
+                } else {
+                    self.mark(18, x, y, [7.6, 3.8], 0.0, [0.0, 0.0, 0.0, 2.0]);
+                }
             }
             DYNAMITE | MONKEY_BOMB | TNT_CRATE | C4_BOMB | HOLY_GRENADE | CREEPER | SUPER_SHEEP if click && self.props.len() < 24 => {
                 match self.tool {
