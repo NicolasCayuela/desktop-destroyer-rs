@@ -3104,45 +3104,123 @@ impl Sim {
                 self.mark(19, px, py, [2.2, 3.0], 0.0, [col[0], col[1], col[2], 0.0]);
                 self.sparks(px, py, 16, 14.0, [col[0], col[1], col[2], 1.0]);
             }
-            GRAVITY_GUN if click => {
-                self.firing = 1.0;
-                self.play(Sfx::GravityPunt, 0.95, x);
-                self.shake = self.shake.max(0.35);
-                self.mark(16, x, y, [1.6, 1.6], 0.0, [0.0; 4]);
-                let mut c = self.spawn(Kind::Chunk, [x, y, 1.2], 5.0, 1.5);
-                c.vel = [self.rng.range(-12.0, 12.0), -14.0, 5.0];
-                c.color = [x, y, 1.5 * u, 1.0];
-                self.push(c);
-                self.sparks(x, y, 14, 15.0, [1.0, 0.55, 0.1, 1.0]);
-            }
-            TOOL_GUN if click => {
-                self.firing = 1.0;
-                self.play(Sfx::Zap, 0.85, x);
-                let mut b = self.spawn(Kind::Beam, [x + 0.5 * u, y + 0.5 * u, 0.5], 0.12, 0.45);
-                b.rot = PI / 4.0;
-                b.color = [0.20, 0.78, 1.0, 4.2];
-                self.push(b);
-                let col = PAINTS[self.rng.below(PAINTS.len())];
-                match self.rng.below(5) {
-                    0 => self.mark(4, x, y, [2.2, 2.2], 0.0, [col[0], col[1], col[2], 1.0]),
-                    1 => self.mark(18, x, y, [1.6, 1.6], 0.0, [col[0], col[1], col[2], 3.0]),
-                    2 => self.mark(19, x, y, [2.0, 2.0], 0.0, [0.2, 0.7, 1.0, 0.0]),
-                    3 => {
-                        if self.props.len() < 16 {
-                            self.props.push(Prop { kind: PropKind::Duck, pos: [x, y], vel: [0.0; 2], age: 0.0, roll: [0.0; 2], travelled: 0.0 });
+            GRAVITY_GUN => {
+                // Hold to magnetically grab & levitate the nearest prop in front of the muzzle; release to violently punt it!
+                if input.left {
+                    self.firing = 0.65;
+                    self.hold(Loop::Magnet, 0.55, x);
+                    let mut grabbed: Option<([f32; 2], f32)> = None;
+                    if let Some(p) = self.props.iter_mut().min_by(|a, b| {
+                        let da = (a.pos[0] - x).hypot(a.pos[1] - y);
+                        let db = (b.pos[0] - x).hypot(b.pos[1] - y);
+                        da.total_cmp(&db)
+                    }) {
+                        let (dx, dy) = (x - p.pos[0], y - p.pos[1]);
+                        let dist = dx.hypot(dy);
+                        if dist < 8.5 * u {
+                            p.pos[0] += dx * (dt * 12.0).min(1.0);
+                            p.pos[1] += dy * (dt * 12.0).min(1.0);
+                            p.vel = [self.speed[0] * 0.4, self.speed[1] * 0.4];
+                            grabbed = Some((p.pos, dist));
                         }
-                        self.mark(1, x, y, [0.8, 0.8], 0.0, [0.0; 4]);
                     }
-                    _ => { self.explode(x, y, false); }
+                    if let Some((gp, dist)) = grabbed {
+                        let mut arc = self.spawn(Kind::Beam, [(x + gp[0]) * 0.5, (y + gp[1]) * 0.5, 0.7], 0.06, 0.16);
+                        arc.rot = (gp[1] - y).atan2(gp[0] - x);
+                        arc.color = [1.0, 0.55, 0.08, (dist / u).clamp(1.0, 6.0)];
+                        self.push(arc);
+                    }
+                } else if release {
+                    self.firing = 1.0;
+                    self.play(Sfx::GravityPunt, 1.0, x);
+                    self.shake = self.shake.max(0.42);
+                    let mut punted = false;
+                    let v = self.speed;
+                    let n = v[0].hypot(v[1]);
+                    let dir = if n > 2.5 { [v[0] / n, v[1] / n] } else { [0.0, -1.0] };
+                    for p in &mut self.props {
+                        if (p.pos[0] - x).hypot(p.pos[1] - y) < 4.5 * u {
+                            p.vel = [dir[0] * 38.0, dir[1] * 38.0 - 6.0];
+                            if let PropKind::Pin { knocked: false } = p.kind {
+                                p.kind = PropKind::Pin { knocked: true };
+                                p.age = 0.0;
+                            }
+                            punted = true;
+                        }
+                    }
+                    if !punted {
+                        self.mark(16, x, y, [1.6, 1.6], 0.0, [0.0; 4]);
+                        let mut c = self.spawn(Kind::Chunk, [x, y, 1.2], 5.0, 1.5);
+                        c.vel = [dir[0] * 26.0 + self.rng.range(-4.0, 4.0), dir[1] * 26.0 - 8.0, 5.0];
+                        c.color = [x, y, 1.5 * u, 1.0];
+                        self.push(c);
+                    }
+                    self.sparks(x, y, 18, 18.0, [1.0, 0.58, 0.10, 1.0]);
                 }
             }
-            CROWBAR if click => {
-                self.press = 0.9;
-                self.play(Sfx::Clang, 0.95, x);
-                self.kill_termites(x, y, 2.0);
-                self.mark(16, x, y, [1.3, 1.3], 0.0, [0.0; 4]);
-                self.cracks(x, y, 6, (1.2, 2.6), 0.045);
-                for _ in 0..14 { let s = self.rng.range(0.10, 0.25); self.debris(Kind::Shard, x, y, s); }
+            TOOL_GUN if click => {
+                // Authentic GMod Tool Gun: fires cyan beam & cycles Remover / Spawn Prop / Thruster / Duplicate!
+                self.firing = 1.0;
+                self.play(Sfx::Zap, 0.85, x);
+                let (mx, my) = (x + 1.2 * u, y + 1.1 * u);
+                let mut b = self.spawn(Kind::Beam, [(x + mx) * 0.5, (y + my) * 0.5, 0.6], 0.14, 0.30);
+                b.rot = (y - my).atan2(x - mx);
+                b.color = [0.18, 0.82, 1.0, 4.6];
+                self.push(b);
+                self.motif += 1;
+                // If clicking directly on an existing prop, apply Remover (even) or Thruster (odd)!
+                if let Some(idx) = self.props.iter().position(|p| (p.pos[0] - x).hypot(p.pos[1] - y) < 2.6 * u) {
+                    if self.motif % 2 == 0 {
+                        let pp = self.props.swap_remove(idx).pos;
+                        self.sparks(pp[0], pp[1], 22, 16.0, [0.2, 0.88, 1.0, 1.0]);
+                    } else {
+                        let a = self.rng.f() * TAU;
+                        self.props[idx].vel = [a.cos() * 34.0, a.sin() * 34.0 - 8.0];
+                        self.sparks(x, y, 18, 16.0, [1.0, 0.52, 0.12, 1.0]);
+                    }
+                } else if self.non_pin_props() < 24 {
+                    // Spawn a random GMod chaos prop (Duck, Chicken, Tortoise, Snail, Anvil, TNT)!
+                    let a = self.rng.f() * TAU;
+                    let kind = match self.motif % 6 {
+                        0 => PropKind::Duck,
+                        1 => PropKind::Rover(CHICKEN),
+                        2 => PropKind::Tortoise { chomp: 0.0 },
+                        3 => PropKind::Snail { retract: 0.0 },
+                        4 => PropKind::Anvil,
+                        _ => PropKind::Timed(TNT_CRATE),
+                    };
+                    self.props.push(Prop { kind, pos: [x, y], vel: [a.cos() * 5.0, a.sin() * 5.0], age: 0.0, roll: [0.0; 2], travelled: 0.0 });
+                    self.sparks(x, y, 14, 14.0, [0.2, 0.85, 1.0, 1.0]);
+                } else {
+                    let col = PAINTS[self.rng.below(PAINTS.len())];
+                    self.mark(4, x, y, [2.0, 2.0], 0.0, [col[0], col[1], col[2], 1.0]);
+                }
+            }
+            CROWBAR if input.left => {
+                // Classic fast Half-Life 2 crowbar swing cadence on hold: pries flying screen panels & knocks props!
+                if click || self.cooldown <= 0.0 {
+                    self.cooldown = 0.22;
+                    self.press = 0.9;
+                    self.play(Sfx::Clang, 0.95, x);
+                    self.kill_termites(x, y, 2.2);
+                    self.mark(16, x, y, [1.3, 1.3], 0.0, [0.0; 4]);
+                    self.cracks(x, y, 6, (1.2, 2.6), 0.045);
+                    let mut ch = self.spawn(Kind::Chunk, [x, y, 0.6], 1.2, 0.65);
+                    ch.vel = [self.rng.s() * 16.0, -self.rng.range(8.0, 16.0), 4.5];
+                    ch.gravity = 24.0;
+                    ch.spin = self.rng.s() * 14.0;
+                    ch.color = self.pixel(x, y);
+                    self.push(ch);
+                    for p in &mut self.props {
+                        let (dx, dy) = (p.pos[0] - x, p.pos[1] - y);
+                        let dist = dx.hypot(dy);
+                        if dist < 4.5 * u && dist > 1.0 {
+                            p.vel[0] += dx / dist * 22.0;
+                            p.vel[1] += dy / dist * 22.0 - 8.0;
+                        }
+                    }
+                    self.sparks(x, y, 10, 14.0, [1.0, 0.82, 0.35, 1.0]);
+                }
             }
             LIGHTSABER | ENERGY_SWORD | BLADES_CHAOS => {
                 if matches!(self.tool, LIGHTSABER | ENERGY_SWORD) {
@@ -3154,13 +3232,22 @@ impl Sim {
                     let d = (x - lx).hypot(y - ly);
                     if click || d > 1.0 {
                         if click { self.play(Sfx::Lightsaber, 0.85, x); }
-                        self.kill_termites(x, y, 2.0);
+                        self.kill_termites(x, y, 2.2);
                         let a = (y - ly).atan2(x - lx);
                         let col = if self.tool == BLADES_CHAOS { [1.0, 0.42, 0.06] } else { [0.15, 0.85, 1.0] };
                         if self.tool == ENERGY_SWORD {
                             let (px, py) = (-a.sin() * 0.21 * u, a.cos() * 0.21 * u);
                             self.mark(23, (x + lx) / 2.0 + px, (y + ly) / 2.0 + py, [d / 2.0 / u + 0.35, 0.26], a, [col[0], col[1], col[2], 0.0]);
                             self.mark(23, (x + lx) / 2.0 - px, (y + ly) / 2.0 - py, [d / 2.0 / u + 0.35, 0.26], a, [col[0], col[1], col[2], 0.0]);
+                        } else if self.tool == BLADES_CHAOS {
+                            // Wide sweeping fiery chain-blade arc leaving lingering real flames!
+                            self.mark(23, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.55, 0.42], a, [col[0], col[1], col[2], 0.0]);
+                            if self.rng.f() < 0.45 {
+                                let life = self.rng.range(0.9, 1.8);
+                                let mut f = self.spawn(Kind::Fire, [x, y, 0.4], life, 0.65);
+                                f.flag = 1;
+                                self.push(f);
+                            }
                         } else {
                             self.mark(23, (x + lx) / 2.0, (y + ly) / 2.0, [d / 2.0 / u + 0.35, 0.30], a, [col[0], col[1], col[2], 0.0]);
                         }
@@ -3274,11 +3361,29 @@ impl Sim {
                 });
             }
             KEYBLADE if click => {
+                // 3-hit Kingdom Hearts light combo: hits 1-2 golden slash arcs, hit 3 radiant Keyhole Seal + knockback!
                 self.press = 0.9;
-                self.play(Sfx::KeyUnlock, 0.95, x);
-                self.zap = ([x, y], 1.0);
-                self.mark(19, x, y, [1.8, 2.4], 0.0, [1.0, 0.90, 0.25, 1.0]);
-                self.sparks(x, y, 20, 16.0, [1.0, 0.95, 0.45, 1.0]);
+                self.motif += 1;
+                self.kill_termites(x, y, 2.4);
+                if self.motif % 3 == 0 {
+                    self.play(Sfx::KeyUnlock, 1.0, x);
+                    self.zap = ([x, y], 1.0);
+                    self.mark(19, x, y, [2.0, 2.6], 0.0, [1.0, 0.90, 0.25, 1.0]);
+                    self.sparks(x, y, 28, 20.0, [1.0, 0.96, 0.48, 1.0]);
+                    for p in &mut self.props {
+                        let (dx, dy) = (p.pos[0] - x, p.pos[1] - y);
+                        let dist = dx.hypot(dy);
+                        if dist < 6.0 * u && dist > 1.0 {
+                            p.vel[0] += dx / dist * 24.0;
+                            p.vel[1] += dy / dist * 24.0 - 8.0;
+                        }
+                    }
+                } else {
+                    self.play(Sfx::Slash, 0.85, x);
+                    let a = if self.motif % 2 == 0 { -0.55 } else { 0.55 };
+                    self.mark(23, x, y, [2.6, 0.32], a, [1.0, 0.92, 0.28, 0.0]);
+                    self.sparks(x, y, 14, 16.0, [1.0, 0.94, 0.42, 1.0]);
+                }
             }
             NEEDLER if input.left => {
                 self.firing = 1.0;
@@ -3764,5 +3869,56 @@ mod tests {
         hold(&mut s, [305.0, 240.0], 0.05);
         let (Some(a), Some(b)) = (s.portals[0], s.portals[1]) else { panic!("two portals expected") };
         assert!((a[0] - b[0]).hypot(a[1] - b[1]) >= 3.2 * s.u);
+    }
+
+    #[test]
+    fn gravity_gun_grabs_and_punts_props() {
+        let mut s = sim();
+        s.select(ANVIL);
+        lift(&mut s);
+        hold(&mut s, [260.0, 240.0], 0.25);
+        s.select(GRAVITY_GUN);
+        lift(&mut s);
+        hold(&mut s, [320.0, 240.0], 0.3);
+        // Release to punt
+        s.step(1.0 / 60.0, Input { mouse: [340.0, 240.0], left: false }, true);
+        assert!(s.sfx.iter().any(|e| e.0 == Sfx::GravityPunt));
+        let anvil = s.props.iter().find(|p| matches!(p.kind, PropKind::Anvil)).expect("anvil present");
+        assert!(anvil.vel[0].hypot(anvil.vel[1]) > 5.0, "gravity gun should punt grabbed anvil");
+    }
+
+    #[test]
+    fn tool_gun_spawns_and_removes_props() {
+        let mut s = sim();
+        s.select(TOOL_GUN);
+        lift(&mut s);
+        hold(&mut s, [300.0, 240.0], 0.05);
+        assert_eq!(s.props.len(), 1, "tool gun should spawn a prop on empty desktop");
+        lift(&mut s);
+        hold(&mut s, [300.0, 240.0], 0.05);
+        assert!(s.props.is_empty(), "tool gun remover should vaporize prop on 2nd click");
+    }
+
+    #[test]
+    fn keyblade_three_hit_light_combo() {
+        let mut s = sim();
+        s.select(KEYBLADE);
+        for _ in 0..3 {
+            lift(&mut s);
+            hold(&mut s, [300.0, 240.0], 0.05);
+        }
+        assert!(s.sfx.iter().any(|e| e.0 == Sfx::Slash));
+        assert!(s.sfx.iter().any(|e| e.0 == Sfx::KeyUnlock));
+    }
+
+    #[test]
+    fn blades_of_chaos_spawns_lingering_fire() {
+        let mut s = sim();
+        s.select(BLADES_CHAOS);
+        lift(&mut s);
+        for i in 0..20 {
+            s.step(1.0 / 60.0, Input { mouse: [200.0 + i as f32 * 8.0, 240.0], left: true }, true);
+        }
+        assert!(s.particles.iter().any(|p| p.kind == Kind::Fire), "blades of chaos should ignite lingering flames");
     }
 }

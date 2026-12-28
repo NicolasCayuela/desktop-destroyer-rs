@@ -87,6 +87,10 @@ pub struct GpuMesh {
 pub struct MeshRenderer {
     pub pipeline: wgpu::RenderPipeline,
     pub meshes: Vec<Option<GpuMesh>>,
+    /// Persistent GPU staging slab reused across all draws in a frame (zero per-frame GPU buffer allocations!).
+    stage_buf: wgpu::Buffer,
+    stage_cap: u64,
+    stage_cursor: u64,
 }
 
 impl MeshRenderer {
@@ -228,7 +232,51 @@ impl MeshRenderer {
                 .collect();
             jobs.into_iter().map(|j| j.and_then(|h| h.join().ok().flatten())).collect()
         });
-        Self { pipeline, meshes }
+        let stage_cap = 256 * 1024u64;
+        let stage_buf = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("mesh_stage_slab"),
+            size: stage_cap,
+            usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        Self { pipeline, meshes, stage_buf, stage_cap, stage_cursor: 0 }
+    }
+
+    pub fn begin_frame(&mut self) {
+        self.stage_cursor = 0;
+    }
+
+    fn stage_copy(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        enc: &mut wgpu::CommandEncoder,
+        dst: &wgpu::Buffer,
+        bytes: &[u8],
+    ) {
+        let len = bytes.len() as u64;
+        let off = (self.stage_cursor + 3) & !3;
+        if off + len > self.stage_cap {
+            self.stage_cap = (off + len).next_power_of_two().max(self.stage_cap * 2);
+            self.stage_buf = device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("mesh_stage_slab"),
+                size: self.stage_cap,
+                usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            // Safe fallback for the single frame where the slab grows
+            let tmp = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("mesh_grow_tmp"),
+                contents: bytes,
+                usage: wgpu::BufferUsages::COPY_SRC,
+            });
+            enc.copy_buffer_to_buffer(&tmp, 0, dst, 0, len);
+            self.stage_cursor = off + len;
+            return;
+        }
+        queue.write_buffer(&self.stage_buf, off, bytes);
+        enc.copy_buffer_to_buffer(&self.stage_buf, off, dst, 0, len);
+        self.stage_cursor = off + len;
     }
 
     pub fn has(&self, tool: usize) -> bool {
@@ -237,8 +285,9 @@ impl MeshRenderer {
 
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
-        &self,
+        &mut self,
         device: &wgpu::Device,
+        queue: &wgpu::Queue,
         enc: &mut wgpu::CommandEncoder,
         color_view: &wgpu::TextureView,
         depth_view: &wgpu::TextureView,
@@ -258,33 +307,29 @@ impl MeshRenderer {
             a[1] += oy * a[2];
             a[2] *= sc;
         }
-        // Stage per-draw uniforms & bone matrices via copy_buffer_to_buffer so multiple draws in one frame never overwrite each other
-        if let Some(skel) = &m.skel
-            && skel.duration > 1e-4
-        {
-            let bones = eval_skeleton(skel, b[1], a[3] > 0.5);
-            let stage = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("mesh_bone_stage"),
-                contents: bytemuck::cast_slice(&bones),
-                usage: wgpu::BufferUsages::COPY_SRC,
-            });
-            enc.copy_buffer_to_buffer(&stage, 0, &m.bone_buf, 0, size_of::<[Mat4; MAX_BONES]>() as u64);
-        }
-        for part in &m.parts {
-            let uni = MeshUni {
+        // Compute bones & uniform bytes before mutably borrowing `self` for staging
+        let bones_opt = m.skel.as_ref().filter(|sk| sk.duration > 1e-4).map(|sk| eval_skeleton(sk, b[1], a[3] > 0.5));
+        let unis: Vec<MeshUni> = m
+            .parts
+            .iter()
+            .map(|part| MeshUni {
                 a,
                 b,
                 view,
                 base_color: [1.0, 1.0, 1.0, if part.has_tex { 1.0 } else { 0.0 }],
                 emissive: [part.emissive[0], part.emissive[1], part.emissive[2], 1.0],
-            };
-            let stage = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("mesh_uni_stage"),
-                contents: bytemuck::bytes_of(&uni),
-                usage: wgpu::BufferUsages::COPY_SRC,
-            });
-            enc.copy_buffer_to_buffer(&stage, 0, &part.uni, 0, size_of::<MeshUni>() as u64);
+            })
+            .collect();
+        // Stage all bytes into the persistent GPU slab (zero per-frame GPU buffer allocations!)
+        if let Some(bones) = bones_opt {
+            let dst = self.meshes[tool].as_ref().unwrap().bone_buf.clone();
+            self.stage_copy(device, queue, enc, &dst, bytemuck::cast_slice(&bones));
         }
+        for (pi, uni) in unis.iter().enumerate() {
+            let dst = self.meshes[tool].as_ref().unwrap().parts[pi].uni.clone();
+            self.stage_copy(device, queue, enc, &dst, bytemuck::bytes_of(uni));
+        }
+        let m = self.meshes[tool].as_ref().unwrap();
         let mut p = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: color_view,

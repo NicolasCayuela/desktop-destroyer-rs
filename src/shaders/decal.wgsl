@@ -277,13 +277,18 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 o.col = vec4f(c, a * 0.97);
                 o.surf = vec4f(mix(0.16, -0.68, core), 0.95, ring * 1.25 + hot * 0.8, a);
             } else if (mode == 1) {
-                let top = length(v.uv - vec2f(0.0, -0.25)) - 0.36;
-                let bot = max(abs(v.uv.x) - mix(0.14, 0.30, clamp(v.uv.y + 0.1, 0.0, 1.0)), abs(v.uv.y - 0.35) - 0.45);
+                // Kingdom Hearts radiant Keyhole Seal: beveled metallic lockplate + recessed keyhole + light rays!
+                let top = length(v.uv - vec2f(0.0, -0.25)) - 0.34;
+                let bot = max(abs(v.uv.x) - mix(0.13, 0.28, clamp(v.uv.y + 0.1, 0.0, 1.0)), abs(v.uv.y - 0.34) - 0.42);
                 let d = min(top, bot);
-                let a = smoothstep(0.08, -0.02, d);
-                let rim = smoothstep(0.14, 0.0, abs(d));
-                o.col = vec4f(mix(vec3f(1.0, 0.96, 0.7), v.c.rgb, rim), max(a, rim) * 0.96);
-                o.surf = vec4f(-0.4 * a, 0.9, max(a, rim) * 1.2, max(a, rim));
+                let hole = smoothstep(0.05, -0.02, d);
+                let plate = smoothstep(0.24, 0.14, d) * (1.0 - hole);
+                let rays = smoothstep(0.98, 0.25, r) * pow(max(0.5 + 0.5 * cos(ang * 8.0), 0.0), 4.0) * 0.65;
+                var c = mix(vec3f(0.32, 0.26, 0.14), vec3f(1.0, 0.96, 0.72), hole);
+                c = mix(v.c.rgb * 1.2, c, max(hole, plate));
+                let a = max(max(hole, plate), rays);
+                o.col = vec4f(c, a * 0.97);
+                o.surf = vec4f(mix(0.20 * plate, -0.52, hole), 0.94, hole * 1.3 + rays * 0.9, a);
             } else {
                 // deeply eaten corrosive acid pit with terraced floor, charred rim & sizzling Voronoi bubbles
                 let rr = r + (fbm(sp * 3.2) - 0.5) * 0.36;
@@ -306,19 +311,27 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
         case 20: { // special imprint: c.w = 0 swatter grid, 1 lipstick kiss, 2 colored goo/yolk/ketchup/slime
             let mode = i32(v.c.w + 0.5);
             if (mode == 0) {
-                let box_a = smoothstep(1.0, 0.9, max(abs(v.uv.x), abs(v.uv.y)));
+                // Framed fly swatter paddle grid with rounded outer rim
+                let d_box = max(abs(v.uv.x), abs(v.uv.y));
+                let box_a = smoothstep(0.98, 0.92, d_box);
+                let rim = smoothstep(0.84, 0.90, d_box) * box_a;
                 let g = min(abs(fract(v.uv.x * 5.0) - 0.5), abs(fract(v.uv.y * 5.0) - 0.5));
-                let wire = smoothstep(0.14, 0.06, g) * box_a;
-                o.col = vec4f(v.c.rgb, wire * 0.82);
-                o.surf = vec4f(-0.08, 0.4, 0.0, wire);
+                let wire = max(smoothstep(0.14, 0.06, g) * box_a, rim);
+                o.col = vec4f(v.c.rgb * (0.82 + 0.28 * rim), wire * 0.86);
+                o.surf = vec4f(mix(-0.08, 0.06, rim), 0.45, 0.0, wire);
             } else if (mode == 1) {
+                // Pillowed lipstick kiss with fine radial lip-crease texture & organic edge breakup
                 let x = abs(v.uv.x);
                 let upper = length(vec2f((x - 0.28) * 1.5, (v.uv.y + 0.22 + 0.14 * cos(x * 4.0)) * 2.6)) - 0.62;
                 let lower = length(vec2f(x * 1.2, (v.uv.y - 0.22) * 2.2)) - 0.70;
+                let ld = min(upper, lower);
                 let gap = smoothstep(0.02, 0.11, abs(v.uv.y));
-                let a = smoothstep(0.08, -0.05, min(upper, lower)) * gap;
-                o.col = vec4f(v.c.rgb, a * 0.92);
-                o.surf = vec4f(0.06, 0.85, 0.0, a);
+                let crease = 0.72 + 0.28 * sin(v.uv.x * 44.0 + fbm(sp * 5.0) * 4.0);
+                let edge_n = (fbm(sp * 6.0) - 0.5) * 0.08;
+                let a = smoothstep(0.07, -0.05, ld + edge_n) * gap;
+                let pillow = clamp(-ld / 0.35, 0.0, 1.0);
+                o.col = vec4f(v.c.rgb * crease * (0.85 + 0.25 * pillow), a * 0.94);
+                o.surf = vec4f(0.11 * pillow * crease, 0.88, 0.0, a);
             } else {
                 // 3D glossy translucent gelatinous goo (slime, ketchup, egg white, egg yolk) with Beer-Lambert absorption
                 let rr = r + (fbm(sp * 2.0) - 0.5) * 0.36;
@@ -511,11 +524,15 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 o.surf = vec4f(mix(0.34, 0.06, bev) + 0.12 * bolt, mix(0.62, 0.98, bolt), 0.0, a);
             }
         }
-        case 25: { // Halo Needler glowing pink crystal shard planted in the screen
-            let tip = smoothstep(0.24 * (1.0 - v.uv.x * 0.65), 0.06, abs(v.uv.y)) * smoothstep(1.0, 0.8, abs(v.uv.x));
-            let core = smoothstep(0.10, 0.02, abs(v.uv.y)) * smoothstep(0.9, 0.4, abs(v.uv.x));
-            o.col = vec4f(mix(v.c.rgb, vec3f(1.0, 0.85, 1.0), core * 0.8), tip * 0.96);
-            o.surf = vec4f(0.22 * tip, 0.95, tip * 1.25, tip);
+        case 25: { // Halo Needler sharp faceted glowing pink crystal shard planted in the screen
+            let hw = 0.26 * (1.0 - max(v.uv.x, -0.4) * 0.68);
+            let body = smoothstep(hw + 0.02, hw - 0.02, abs(v.uv.y)) * smoothstep(1.0, 0.86, abs(v.uv.x));
+            let facet = select(0.72, 1.18, v.uv.y < 0.0);
+            let ridge = smoothstep(0.05, 0.005, abs(v.uv.y)) * body;
+            let pit = smoothstep(0.24, 0.08, length(v.uv - vec2f(-0.78, 0.0))) * (1.0 - body);
+            let c = mix(v.c.rgb * facet, vec3f(1.0, 0.90, 1.0), ridge * 0.85);
+            o.col = vec4f(mix(vec3f(0.04, 0.02, 0.05), c, body), max(body * 0.98, pit * 0.75));
+            o.surf = vec4f(mix(-0.25 * pit, 0.28 * (1.0 - abs(v.uv.y) / max(hw, 0.02)), body), 0.98, body * (1.1 + ridge * 0.6), max(body, pit));
         }
         case 26: { // Dandelion weed & grass tuft (v.c.a = 0 lush full bloom -> 1 munched stubs)
             let eaten = clamp(v.c.a, 0.0, 1.0);

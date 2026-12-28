@@ -10,3 +10,6 @@
 
 # Local custom sound overrides: never committed to the public repo
 /sounds/*.wav
+
+# User-saved in-game screenshots
+/screenshots/

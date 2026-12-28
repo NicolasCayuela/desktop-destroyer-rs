@@ -621,24 +621,16 @@ impl Gpu {
             }
         }
         if !mesh_todo.is_empty() {
-            let dtex = self.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("icon_mesh_depth"),
-                size: wgpu::Extent3d { width: (a[2] as u32).max(1), height: (a[3] as u32).max(1), depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Depth32Float,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            });
-            let dv = dtex.create_view(&Default::default());
+            self.meshes.begin_frame();
+            let dv = self.depth_view(((a[2] as u32).max(1), (a[3] as u32).max(1)));
+            let sheet_view = self.sheets.iter().find(|s| s.key == k && s.area == a).unwrap().view.clone();
             for (t, inst) in &mesh_todo {
                 let (fit_a, rect) = crate::game::glb_icon_fit(*t, inst);
                 let sx = (rect[0] - a[0]).max(0.0).floor() as u32;
                 let sy = (rect[1] - a[1]).max(0.0).floor() as u32;
                 let sw = (rect[2].ceil() as u32).min((a[2] as u32).saturating_sub(sx)).max(1);
                 let sh = (rect[3].ceil() as u32).min((a[3] as u32).saturating_sub(sy)).max(1);
-                self.meshes.draw(&self.device, &mut enc, &sheet.view, &dv, *t, fit_a, inst.b, a, false, Some([sx, sy, sw, sh]));
+                self.meshes.draw(&self.device, &self.queue, &mut enc, &sheet_view, &dv, *t, fit_a, inst.b, a, false, Some([sx, sy, sw, sh]));
             }
         }
         self.queue.submit([enc.finish()]);
@@ -824,14 +816,15 @@ impl Gpu {
         }
         // Pass 2: GLB 3D meshes render BEFORE ui_top so overlays/borders/tooltips always stay on top
         if !mesh_tools.is_empty() || mesh_held.is_some() {
+            self.meshes.begin_frame();
             let dv = self.depth_view(size);
             let sv = [0.0, 0.0, size.0 as f32, size.1 as f32];
             for (k, inst) in &mesh_tools {
                 let a = if inst.a[3] > 0.5 { crate::game::glb_icon_fit(*k, inst).0 } else { inst.a };
-                self.meshes.draw(&self.device, &mut enc, view, &dv, *k, a, inst.b, sv, false, None);
+                self.meshes.draw(&self.device, &self.queue, &mut enc, view, &dv, *k, a, inst.b, sv, false, None);
             }
             if let Some((k, inst)) = mesh_held {
-                self.meshes.draw(&self.device, &mut enc, view, &dv, k, inst.a, inst.b, sv, false, None);
+                self.meshes.draw(&self.device, &self.queue, &mut enc, view, &dv, k, inst.a, inst.b, sv, false, None);
             }
         }
         // Pass 3: Top UI overlays (toolbar highlights, tooltips, sticky header, Esc banner)

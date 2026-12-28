@@ -39,6 +39,8 @@ fn bound(p: vec3f) -> f32 {
         case 13: { a = vec3f(0.0, 0.0, 0.6); b = vec3f(5.4, -5.3, 1.6); r = 1.5; }
         case 14: { a = vec3f(0.35, -0.35, 0.75); b = a + d * 3.6; r = 1.7; }
         case 16: { a = vec3f(0.0); b = vec3f(3.8, -4.3, 3.8); r = 1.3; }
+        case 26, 57: { a = vec3f(0.0, 0.0, 0.7); b = a + d * 7.8; r = 1.6; }
+        case 27, 38, 41, 54, 55, 56, 64, 67, 70, 71, 73: { a = vec3f(-0.2, 0.2, 0.7); b = a + d * 7.6; r = 2.4; }
         default: { return 0.0; }
     }
     return cap3(p, a, b, r);
@@ -68,7 +70,8 @@ fn map(p0: vec3f) -> vec2f {
         let q = vec3f(tilt.x, tilt.y, q0.z - tilt.x * (0.12 + 0.20 * PRESS));
         let bar = vec2f(clamp(q.x, 0.45, 4.0), 0.0); let rd = length(q.xy - bar) - 0.40;
         r = u2(r, max(rd, abs(q.z) - 0.06), 1.0);
-        let along = select(q.x + 0.0, atan2(q.y, 0.45 - q.x) * 0.5, q.x < 0.45) * sign(q.y + 1e-4);
+        let tip_a = atan2(q.y, 0.45 - q.x);
+        let along = select(select(q.x - 0.45, -(q.x - 0.45) - 1.2566, q.y < 0.0), -tip_a * 0.40, q.x < 0.45);
         let tooth = abs(fract(along * 2.6 - ANIM * (3.0 + 16.0 * PRESS)) - 0.5);
         r = u2(r, max(abs(rd - 0.05) - 0.045 - 0.10 * smoothstep(0.32, 0.12, tooth), abs(q.z) - 0.11) * 0.7, 4.0);
         let b = q - vec3f(5.0, 0.12, 0.25);
@@ -892,10 +895,14 @@ fn map(p0: vec3f) -> vec2f {
         let q1 = vec3f(q0.x, rot(q0.yz, 0.62)); // 3/4 hero tilt showing dome + rim + underside
         let q = vec3f(rot(q1.xy, ANIM * (1.2 + 12.0 * PRESS)), q1.z); OBJ = q;
         let dome = max(ell(q - vec3f(0.0, 0.0, 0.08), vec3f(1.16, 1.16, 0.96)), -q.z - 0.06);
-        // sculpted hexagonal scute plates with dark recessed grooves
-        let hex_u = abs(fract(q.x * 1.45 + 0.5) - 0.5);
-        let hex_v = abs(fract(q.y * 1.25 + 0.5 * floor(q.x * 1.45 + 0.5)) - 0.5);
-        let seam = smoothstep(0.04, 0.13, min(0.5 - hex_u, 0.5 - hex_v));
+        // continuous 2D hexagonal scute grid (no vertical step discontinuities!)
+        let hp = q.xy * 1.35;
+        let hr = vec2f(1.0, 1.73205);
+        let h1 = (hp - hr * floor(hp / hr + 0.5));
+        let h2 = (hp - hr * 0.5 - hr * floor((hp - hr * 0.5) / hr + 0.5));
+        let hg = select(h2, h1, dot(h1, h1) < dot(h2, h2));
+        let hd = max(abs(hg.x), dot(abs(hg), normalize(hr)));
+        let seam = smoothstep(0.46, 0.36, hd);
         let scute = dome - 0.045 * seam;
         r = u2(r, scute * 0.80, select(6.0, 32.0, seam > 0.35));
         // thick glossy white lower rim lip
@@ -1190,8 +1197,8 @@ fn map(p0: vec3f) -> vec2f {
             // supersonic spinning blue Spin Dash ball (never shown in menu icons)
             let sp = vec3f(rot(q.xy, ANIM * 24.0), q.z);
             let saw = fract(atan2(sp.y, sp.x) * 0.955);
-            let spikes = 0.18 * saw * smoothstep(0.0, 0.85, length(sp.xy));
-            r = u2(r, (length(sp) - 0.92 - spikes) * 0.72, select(34.0, 40.0, saw > 0.78 && length(sp.xy) > 0.55));
+            let spikes = 0.16 * smoothstep(0.0, 0.78, saw) * smoothstep(1.0, 0.78, saw) * smoothstep(0.0, 0.85, length(sp.xy));
+            r = u2(r, (length(sp) - 0.92 - spikes) * 0.65, select(34.0, 40.0, saw > 0.72 && length(sp.xy) > 0.55));
         } else {
             let sx = vec3f(abs(q.x), q.y, q.z);
             // royal blue head, pointed triangular ears & 6 swept-back tapered quills

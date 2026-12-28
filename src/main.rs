@@ -128,6 +128,8 @@ struct App {
     picker_open: bool,
     /// Cached clean desktop screenshot so `R` / `Backspace` instantly resets all destruction!
     desktop_shot: Option<Image>,
+    /// Freeze-frame photo mode toggled with `Space` in-game.
+    paused: bool,
     audio: Option<audio::Audio>,
     /// None while the title window is showing.
     game: Option<Game>,
@@ -214,7 +216,7 @@ impl App {
         gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
         let audio = audio::Audio::new().map_err(|e| eprintln!("sound disabled: {e}")).ok();
         let now = Instant::now();
-        Ok(Self { window, surface, config, gpu, fonts, title_panel, menu_panels: [None, None, None, None], menu_cell: 0.0, picker_open: false, desktop_shot: None, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
+        Ok(Self { window, surface, config, gpu, fonts, title_panel, menu_panels: [None, None, None, None], menu_cell: 0.0, picker_open: false, desktop_shot: None, paused: false, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
     }
 
     fn picker_size(&self) -> (u32, u32) {
@@ -380,6 +382,29 @@ impl App {
         let (cell, tab) = (game.cell, game.tab);
         self.game = Some(game);
         self.apply_game_panel(cell, tab);
+        self.paused = false;
+        self.stale = true;
+    }
+
+    /// Save a clean full-resolution PNG screenshot of the wrecked desktop to `screenshots/` (`S` / `F12`).
+    fn save_screenshot(&mut self) {
+        let Some(g) = &mut self.game else { return };
+        let size = (self.config.width, self.config.height);
+        let mut frame = g.frame(0.0);
+        frame.ui.clear();
+        frame.ui_top.clear();
+        frame.icons.clear();
+        frame.icon_quad = None;
+        let img = self.gpu.render_image(size, &frame);
+        let dir = Path::new("screenshots");
+        let _ = std::fs::create_dir_all(dir);
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let path = dir.join(format!("wreck-{secs}.png"));
+        if let Err(e) = demo::save_png(&path, &img) {
+            eprintln!("screenshot failed: {e}");
+        } else if let Some(a) = &self.audio {
+            a.update(&[(synth::Sfx::Snip, 0.9, 0.0)], &Default::default());
+        }
         self.stale = true;
     }
 
@@ -413,7 +438,7 @@ impl App {
 
     /// An untouched game asks for no frame at all.
     fn wants_frame(&self) -> bool {
-        self.stale || self.gpu.incomplete || (!self.picker_open && self.game.as_ref().is_some_and(Game::dirty))
+        self.stale || self.gpu.incomplete || (!self.picker_open && !self.paused && self.game.as_ref().is_some_and(Game::dirty))
     }
 
     fn redraw(&mut self) -> Result<(), String> {
@@ -432,21 +457,28 @@ impl App {
             let off = self.picker_offset();
             title_frame_at(psize, off, Some(size), self.title_scroll, self.title_tab, self.title_hover(), self.title_hover_tab())
         } else if let Some(g) = &mut self.game {
-            // small steps keep fast strokes smooth on slow machines
-            let n = (dt / 0.02).ceil().max(1.0);
-            let mut loops = [(0.0, 0.0); synth::Loop::COUNT];
-            for _ in 0..n as usize {
-                g.step(dt / n);
-                loops = g.sim.loops;
+            if self.paused {
+                if let Some(a) = &self.audio {
+                    a.update(&[], &Default::default());
+                }
+                g.frame(0.0)
+            } else {
+                // small steps keep fast strokes smooth on slow machines
+                let n = (dt / 0.02).ceil().max(1.0);
+                let mut loops = [(0.0, 0.0); synth::Loop::COUNT];
+                for _ in 0..n as usize {
+                    g.step(dt / n);
+                    loops = g.sim.loops;
+                }
+                if !self.focused {
+                    loops = Default::default();
+                }
+                if let Some(a) = &self.audio {
+                    a.update(&g.sim.sfx, &loops);
+                }
+                g.sim.sfx.clear();
+                g.frame(dt)
             }
-            if !self.focused {
-                loops = Default::default();
-            }
-            if let Some(a) = &self.audio {
-                a.update(&g.sim.sfx, &loops);
-            }
-            g.sim.sfx.clear();
-            g.frame(dt)
         } else {
             title_frame(size, self.title_scroll, self.title_tab, self.title_hover(), self.title_hover_tab())
         };
@@ -520,6 +552,15 @@ impl App {
                 }
                 if matches!(code, KeyCode::KeyR | KeyCode::Backspace) && !self.picker_open && self.game.is_some() {
                     self.reset_desktop();
+                    return Ok(true);
+                }
+                if matches!(code, KeyCode::KeyS | KeyCode::F12) && !self.picker_open && self.game.is_some() {
+                    self.save_screenshot();
+                    return Ok(true);
+                }
+                if code == KeyCode::Space && !self.picker_open && self.game.is_some() {
+                    self.paused = !self.paused;
+                    self.stale = true;
                     return Ok(true);
                 }
                 if let Some(tab) = tab_key(code) {

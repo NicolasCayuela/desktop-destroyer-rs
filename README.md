@@ -27,6 +27,8 @@ Rust + `wgpu` tribute to *Desktop Games / Stress Reducers* (2000) with **80 3D t
 | `Tab` | Toggle toolbar |
 | `P` | Pack-a-Punch (or slide gun into top machine) |
 | `R` / `Backspace` | Reset desktop |
+| `Space` | Pause / freeze-frame photo mode |
+| `S` / `F12` | Save clean PNG screenshot to `screenshots/` |
 
 ## Run
 
