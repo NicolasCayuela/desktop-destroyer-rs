@@ -242,11 +242,17 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
                 o.col = vec4f(mix(vec3f(0.0, 0.47, 0.84), vec3f(1.0, 1.0, 1.0), ink), b * 0.99);
                 o.surf = vec4f(0.0, 0.05, 0.0, b);
             } else if (mode == 3) {
+                // Crisp 4-sided directional 3D bevelled Tetris block
                 let d = max(abs(v.uv.x), abs(v.uv.y));
-                let a = smoothstep(1.0, 0.95, d);
-                let bev = smoothstep(0.78, 0.96, d);
-                o.col = vec4f(mix(v.c.rgb, v.c.rgb * 0.45, bev), a * 0.97);
-                o.surf = vec4f(mix(0.18, -0.05, bev), 0.85, 0.0, a);
+                let a = smoothstep(1.0, 0.94, d);
+                let top_left = smoothstep(0.74, 0.92, max(-v.uv.x, -v.uv.y));
+                let bot_right = smoothstep(0.74, 0.92, max(v.uv.x, v.uv.y));
+                let inner = smoothstep(0.68, 0.54, d);
+                var c = v.c.rgb * (0.94 + 0.16 * inner);
+                c = mix(c, min(v.c.rgb * 1.45 + 0.22, vec3f(1.0)), top_left * 0.75);
+                c = mix(c, v.c.rgb * 0.38, bot_right * 0.85);
+                o.col = vec4f(c, a * 0.98);
+                o.surf = vec4f(mix(0.22, 0.04, max(top_left, bot_right)), 0.90, 0.0, a);
             } else {
                 // Clean solid black arcade chomp circle (Pac-Man)
                 let a = smoothstep(1.0, 0.85, r);
@@ -257,12 +263,19 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
         case 19: { // glowing portal oval / keyhole / acid melt ring: c.rgb = color, c.w = 0 portal, 1 keyhole, 2 acid burn
             let mode = i32(v.c.w + 0.5);
             if (mode == 0) {
-                let d = length(v.uv * vec2f(1.35, 1.0));
-                let core = smoothstep(0.75, 0.60, d);
-                let ring = smoothstep(0.18, 0.02, abs(d - 0.76));
+                let q = v.uv * vec2f(1.35, 1.0);
+                let d = length(q);
+                let pa = atan2(q.y, q.x);
+                let swirl = fbm(vec2f(cos(pa + d * 4.5), sin(pa + d * 4.5)) * 2.4 + d * 3.0 + seed * 11.0);
+                let core = smoothstep(0.76, 0.58, d);
+                let ring = smoothstep(0.20, 0.02, abs(d - 0.76));
+                let hot = smoothstep(0.07, 0.0, abs(d - 0.75));
                 let a = max(core, ring);
-                o.col = vec4f(mix(v.c.rgb * 1.4, vec3f(0.02, 0.03, 0.08), core * (1.0 - ring)), a * 0.96);
-                o.surf = vec4f(mix(0.15, -0.65, core), 0.9, ring * 1.1, a);
+                let inner_c = mix(vec3f(0.015, 0.02, 0.06), v.c.rgb * 0.55, swirl * smoothstep(0.15, 0.72, d));
+                var c = mix(v.c.rgb * 1.35, inner_c, core * (1.0 - ring * 0.85));
+                c = mix(c, vec3f(1.0, 0.98, 0.96), hot * 0.85);
+                o.col = vec4f(c, a * 0.97);
+                o.surf = vec4f(mix(0.16, -0.68, core), 0.95, ring * 1.25 + hot * 0.8, a);
             } else if (mode == 1) {
                 let top = length(v.uv - vec2f(0.0, -0.25)) - 0.36;
                 let bot = max(abs(v.uv.x) - mix(0.14, 0.30, clamp(v.uv.y + 0.1, 0.0, 1.0)), abs(v.uv.y - 0.35) - 0.45);
@@ -541,6 +554,60 @@ fn voronoi(p: vec2f) -> vec3f { // x: edge distance, yz: cell id
             let col = mix(vec3f(0.84, 0.92, 0.96), 0.72 + 0.28 * iri, 0.45 + 0.35 * edge_glint);
             o.col = vec4f(col, ribbon * 0.34);
             o.surf = vec4f(0.04 * ribbon, 0.98, 0.0, ribbon * 0.85);
+        }
+        case 28: { // Kirby glowing 3D golden Warp Star!
+            let sa = atan2(v.uv.y, v.uv.x) + 1.5708;
+            let star_r = 0.58 + 0.34 * cos(sa * 5.0);
+            let sd = r - star_r;
+            let body = smoothstep(0.06, -0.02, sd);
+            let dome = clamp(-sd / 0.48, 0.0, 1.0);
+            let rim = smoothstep(0.16, 0.0, abs(sd + 0.04)) * body;
+            let rays = smoothstep(0.96, 0.52, r) * pow(max(0.5 + 0.5 * cos(sa * 5.0), 0.0), 3.0) * 0.45;
+            let col = mix(vec3f(1.0, 0.68, 0.06), vec3f(1.0, 0.98, 0.72), sqrt(dome) * 0.85);
+            let final_c = mix(col, vec3f(1.0, 0.46, 0.04), rim * 0.55);
+            o.col = vec4f(final_c, max(body * 0.98, rays));
+            o.surf = vec4f(0.32 * sqrt(dome) * body, 0.95, body * 1.15 + rays, max(body, rays));
+        }
+        case 29: { // Iconic 3D metallic Golden Sonic Ring with 4-point sparkle glint!
+            let q = v.uv * vec2f(1.15, 1.0);
+            let qr = length(q);
+            let tube = abs(qr - 0.62);
+            let ring_a = smoothstep(0.20, 0.14, tube);
+            let tnorm = sqrt(max(0.0, 1.0 - min(tube * tube / (0.18 * 0.18), 1.0)));
+            let glint = pow(max(0.0, 1.0 - abs(v.uv.x + 0.42) * 5.5) * max(0.0, 1.0 - abs(v.uv.y + 0.42) * 5.5), 2.0);
+            let gold = mix(vec3f(0.76, 0.48, 0.02), vec3f(1.0, 0.92, 0.28), tnorm) + vec3f(1.0, 0.98, 0.85) * glint * 1.4;
+            o.col = vec4f(clamp(gold, vec3f(0.0), vec3f(1.0)), ring_a * 0.98);
+            o.surf = vec4f(0.28 * tnorm * ring_a, 1.0, ring_a * 0.45 + glint, ring_a);
+        }
+        case 30: { // Minecraft Mined Ore Block recess (cobblestone/deepslate + sparkling diamond/gold/emerald/redstone ore!)
+            let d = max(abs(v.uv.x), abs(v.uv.y));
+            let a = smoothstep(1.0, 0.94, d);
+            let cell = floor((v.uv * 0.5 + 0.5) * 8.0);
+            let h = hash2(cell + seed * 31.0);
+            let h2 = hash2(cell * 1.7 + seed * 17.0);
+            let stone = mix(vec3f(0.18, 0.19, 0.22), vec3f(0.34, 0.36, 0.40), h);
+            let is_ore = step(0.80, h2) * step(d, 0.82);
+            let border = smoothstep(0.80, 0.96, d);
+            var c = mix(stone, v.c.rgb * (0.9 + 0.35 * h), is_ore);
+            c = mix(c, vec3f(0.08, 0.09, 0.11), border * 0.72);
+            o.col = vec4f(c, a * 0.97);
+            o.surf = vec4f(mix(-0.34 + 0.12 * h + 0.18 * is_ore, -0.04, border), mix(0.35, 0.98, is_ore), is_ore * 0.95, a);
+        }
+        case 31: { // Smashed Grand Piano Keys wreckage (ivory white keys + ebony black sharps + cracked wood!)
+            let d = max(abs(v.uv.x), abs(v.uv.y) * 1.45);
+            let a = smoothstep(0.98, 0.92, d);
+            let kx = (v.uv.x + 1.0) * 3.5; // 7 white keys across
+            let k_idx = i32(floor(kx));
+            let k_frac = fract(kx);
+            let gap = smoothstep(0.08, 0.02, min(k_frac, 1.0 - k_frac));
+            let sharp_slot = (k_idx != 2 && k_idx != 6) && v.uv.y < 0.08 && abs(k_frac - 0.92) < 0.24;
+            let sharp_prev = (k_idx != 0 && k_idx != 3) && v.uv.y < 0.08 && k_frac < 0.16;
+            let is_black = sharp_slot || sharp_prev;
+            var c = select(mix(vec3f(0.95, 0.93, 0.87), vec3f(0.15, 0.12, 0.10), gap), vec3f(0.06, 0.06, 0.08), is_black);
+            let crack = smoothstep(0.06, 0.01, abs(v.uv.y - 0.18 * sin(v.uv.x * 4.0 + seed * 9.0)));
+            c = mix(c, vec3f(0.28, 0.14, 0.06), crack * 0.55);
+            o.col = vec4f(c, a * 0.96);
+            o.surf = vec4f(select(0.16 * (1.0 - gap), 0.28, is_black), 0.92, 0.0, a);
         }
         default: {}
     }

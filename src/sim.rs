@@ -128,7 +128,7 @@ pub const TOOL_RECT: [[f32; 4]; TOOLS] = [
     [-2.4, -2.4, 3.0, 2.6],   // 22 Piano
     [-2.0, -2.4, 2.4, 2.0],   // 23 Meteorite
     [-1.6, -2.2, 2.2, 2.0],   // 24 Egg
-    [-2.4, -3.2, 3.0, 3.0],   // 25 Snowball (room to grow as it rolls)
+    [-2.7, -4.0, 3.6, 3.0],   // 25 Snowball (room to grow + cast shadow)
     [-1.2, -8.2, 8.2, 1.4],   // 26 Katana
     [-1.2, -7.6, 7.6, 1.8],   // 27 Drill
     [-1.2, -6.2, 6.2, 1.6],   // 28 Scissors
@@ -433,7 +433,7 @@ impl Sim {
         self.lift = 0.0;
         self.hidden = false;
         self.hand = [0.0; 2];
-        self.hole_open = false;
+        self.cancel_hold();
         self.pap = false;
         self.pap_anim = 0.0;
         self.pap_cd = 0.0;
@@ -561,10 +561,16 @@ impl Sim {
         };
         let n = vel[0].hypot(vel[1]).max(1e-3);
         let dir = [vel[0] / n, vel[1] / n];
-        let out = [
+        let mut out = [
             (dest[0] + dir[0] * 1.75 * self.u).clamp(self.u * 0.5, self.w - self.u * 0.5),
             (dest[1] + dir[1] * 1.75 * self.u).clamp(self.u * 0.5, self.h - self.u * 0.5),
         ];
+        // If clamping pushed the exit back inside the destination portal, push inward toward screen center
+        if (out[0] - dest[0]).hypot(out[1] - dest[1]) < 1.35 * self.u {
+            let (cx, cy) = (self.w * 0.5 - dest[0], self.h * 0.5 - dest[1]);
+            let cd = cx.hypot(cy).max(1.0);
+            out = [dest[0] + cx / cd * 1.85 * self.u, dest[1] + cy / cd * 1.85 * self.u];
+        }
         Some((out, vel))
     }
     fn pixel(&self, x: f32, y: f32) -> [f32; 4] {
@@ -941,6 +947,7 @@ impl Sim {
             || self.gesture.is_some()
             || self.banner.is_some()
             || self.pap_anim > 0.0
+            || self.pap
             || self.press > 0.002
             || self.firing + self.hole + self.shake + self.zap.1 + self.blast.1 > 0.0
             || self.cooldown > 0.0
@@ -1350,11 +1357,26 @@ impl Sim {
                         for t in &mut self.termites {
                             t.heading = (p.pos[1] - t.pos[1]).atan2(p.pos[0] - t.pos[0]);
                         }
-                    } else if tool == SUPER_SHEEP || tool == CREEPER {
+                    } else if tool == SUPER_SHEEP {
+                        // Worms-style Super Sheep smoothly steers toward the mouse cursor leaving rainbow cape sparks!
+                        let (dx, dy) = (self.last[0] - p.pos[0], self.last[1] - p.pos[1]);
+                        let dist = dx.hypot(dy).max(1.0);
+                        p.vel[0] += (dx / dist * 16.0 - p.vel[0]) * (dt * 3.5).min(1.0);
+                        p.vel[1] += (dy / dist * 16.0 - p.vel[1]) * (dt * 3.5).min(1.0);
+                        p.pos[0] = (p.pos[0] + p.vel[0] * u * dt).clamp(u, self.w - u);
+                        p.pos[1] = (p.pos[1] + p.vel[1] * u * dt).clamp(u, self.h - u);
+                    } else if tool == CREEPER {
                         p.pos[0] = (p.pos[0] + p.vel[0] * u * dt).clamp(u, self.w - u);
                         p.pos[1] = (p.pos[1] + p.vel[1] * u * dt).clamp(u, self.h - u);
                         if p.pos[0] <= u || p.pos[0] >= self.w - u { p.vel[0] = -p.vel[0]; }
                         if p.pos[1] <= u || p.pos[1] >= self.h - u { p.vel[1] = -p.vel[1]; }
+                    } else if p.vel[0].hypot(p.vel[1]) > 0.02 {
+                        // Stationary timed bombs (C4, Holy Grenade, Dynamite, TNT) slide smoothly when pulled by Magnet or knocked back!
+                        p.pos[0] = (p.pos[0] + p.vel[0] * u * dt).clamp(u, self.w - u);
+                        p.pos[1] = (p.pos[1] + p.vel[1] * u * dt).clamp(u, self.h - u);
+                        let drag = (-5.5 * dt).exp();
+                        p.vel[0] *= drag;
+                        p.vel[1] *= drag;
                     }
                     if self.rng.f() < dt * 25.0 {
                         let col = if tool == CREEPER { [0.2, 1.0, 0.3, 1.0] } else { [1.0, 0.65, 0.15, 1.0] };
@@ -1521,7 +1543,9 @@ impl Sim {
                                 self.play(Sfx::PikaZap, 0.65, px);
                             }
                             SONIC => {
-                                self.mark(9, px, py, [0.9, 0.2], p.vel[1].atan2(p.vel[0]), [0.08, 0.25, 0.0, 0.0]);
+                                // Iconic spinning Golden Sonic Rings!
+                                let rrot = self.rng.s() * 0.35;
+                                self.mark(29, px, py, [0.85, 0.85], rrot, [1.0, 0.85, 0.10, 1.0]);
                                 self.sparks(px, py, 8, 15.0, [1.0, 0.85, 0.10, 1.0]);
                                 if self.rng.f() < 0.35 { self.play(Sfx::SonicRing, 0.65, px); }
                             }
@@ -1788,25 +1812,28 @@ impl Sim {
                     i += 1;
                 }
             }
-            // Pull active props toward the black hole as well
+            // Pull ALL active props and dandelions toward the black hole!
+            self.dandelions.retain(|d| (d.pos[0] - x).hypot(d.pos[1] - y) > self.hole * 1.4 * u);
             let mut pi = 0;
             while pi < self.props.len() {
                 let d = [x - self.props[pi].pos[0], y - self.props[pi].pos[1]];
                 let r = (d[0].hypot(d[1]) / u).max(0.25);
-                if matches!(self.props[pi].kind, PropKind::Ball | PropKind::Rover(_) | PropKind::Pin { .. } | PropKind::Anvil) {
-                    let pull = (18.0 * self.hole / (r * r + 1.0)).min(16.0) * dt;
-                    if let PropKind::Pin { knocked: false } = self.props[pi].kind {
-                        if r < self.hole * 2.5 {
-                            self.props[pi].kind = PropKind::Pin { knocked: true };
-                            self.props[pi].age = 0.0;
-                        }
+                let pull = (18.0 * self.hole / (r * r + 1.0)).min(16.0) * dt;
+                if let PropKind::Pin { knocked: false } = self.props[pi].kind {
+                    if r < self.hole * 2.5 {
+                        self.props[pi].kind = PropKind::Pin { knocked: true };
+                        self.props[pi].age = 0.0;
                     }
-                    self.props[pi].vel[0] += d[0] / (r * u) * pull;
-                    self.props[pi].vel[1] += d[1] / (r * u) * pull;
-                    if r < self.hole * 0.75 {
-                        self.props.swap_remove(pi);
-                        continue;
-                    }
+                }
+                self.props[pi].vel[0] += d[0] / (r * u) * pull;
+                self.props[pi].vel[1] += d[1] / (r * u) * pull;
+                if matches!(self.props[pi].kind, PropKind::Duck | PropKind::Zombie | PropKind::Tortoise { .. } | PropKind::Snail { .. }) {
+                    self.props[pi].pos[0] += d[0] / (r * u) * pull * u * 0.45;
+                    self.props[pi].pos[1] += d[1] / (r * u) * pull * u * 0.45;
+                }
+                if r < self.hole * 0.75 {
+                    self.props.swap_remove(pi);
+                    continue;
                 }
                 pi += 1;
             }
@@ -1889,6 +1916,8 @@ impl Sim {
                     self.shake = 1.0;
                     self.kill_termites(tx, ty, 3.8);
                     self.mark(15, tx, ty, [3.4, 2.7], 0.0, [0.65, 0.55, 0.0, 0.0]);
+                    let krot = self.rng.s() * 0.35;
+                    self.mark(31, tx, ty, [2.8, 1.8], krot, [0.0; 4]);
                     self.cracks(tx, ty, 16, (2.5, 5.8), 0.065);
                     self.tint(tx, ty, 2.4, Some(0.10), 0.75);
                     for i in 0..28 {
@@ -2486,6 +2515,13 @@ impl Sim {
                     self.tint(wx, wy, 1.1, None, 1.0);
                     self.dandelions.retain(|d| (d.pos[0] - wx).hypot(d.pos[1] - wy) > 2.2 * u);
                     self.props.retain(|p| !matches!(p.kind, PropKind::Tortoise { .. } | PropKind::Snail { .. } | PropKind::Anvil) || (p.pos[0] - wx).hypot(p.pos[1] - wy) > 2.4 * u);
+                    for portal in &mut self.portals {
+                        if let Some([px, py]) = *portal
+                            && (px - wx).hypot(py - wy) < 2.6 * u
+                        {
+                            *portal = None;
+                        }
+                    }
                     // Washing clears stacked Tetris heights in the washed columns
                     let cell = 0.9 * u;
                     let col = (wx / cell) as isize;
@@ -2612,6 +2648,21 @@ impl Sim {
                 self.shake = self.shake.max(0.65);
                 self.mark(15, x, y, [2.5, 2.1], 0.0, [0.58, 0.28, 0.0, 0.0]);
                 self.cracks(x, y, 10, (1.6, 3.8), 0.05);
+                // Spring-loaded uppercut knockback on nearby props & pins + cartoon impact stars!
+                for p in &mut self.props {
+                    let (dx, dy) = (p.pos[0] - x, p.pos[1] - y);
+                    let dist = dx.hypot(dy);
+                    if dist < 5.5 * u && dist > 1.0 {
+                        let k = 34.0 / dist;
+                        p.vel[0] += dx * k;
+                        p.vel[1] += dy * k - 12.0;
+                        if let PropKind::Pin { knocked: false } = p.kind {
+                            p.kind = PropKind::Pin { knocked: true };
+                            p.age = 0.0;
+                        }
+                    }
+                }
+                self.sparks(x, y, 14, 16.0, [1.0, 0.86, 0.14, 1.0]);
             }
             FLY_SWATTER if click => {
                 self.press = 1.0;
@@ -2780,11 +2831,18 @@ impl Sim {
             BOWLING_PIN if click => {
                 self.mark(1, x, y, [0.5, 0.5], 0.0, [0.0; 4]);
             }
-            LIPSTICK if click => {
+            LIPSTICK if input.left => {
                 self.press = 0.9;
-                self.play(Sfx::Kiss, 0.85, x);
-                let a = self.rng.s() * 0.45;
-                self.mark(20, x, y, [1.5, 1.1], a, [0.88, 0.06, 0.24, 1.0]);
+                if click {
+                    self.play(Sfx::Kiss, 0.85, x);
+                    let a = self.rng.s() * 0.45;
+                    self.mark(20, x, y, [1.5, 1.1], a, [0.88, 0.06, 0.24, 1.0]);
+                } else {
+                    let (dx, dy) = (x - self.last[0], y - self.last[1]);
+                    if dx.hypot(dy) > 0.25 * u {
+                        self.mark(22, x, y, [0.45, 0.45], dy.atan2(dx), [0.86, 0.05, 0.22, 0.0]);
+                    }
+                }
             }
             SHOTGUN if click => {
                 self.firing = 1.0;
@@ -2960,7 +3018,7 @@ impl Sim {
                 };
                 self.props.push(Prop { kind: PropKind::Rover(self.tool), pos, vel, age: 0.0, roll, travelled: 0.0 });
             }
-            RAY_GUN if input.left => {
+            RAY_GUN if input.left && self.pap_anim <= 0.0 => {
                 if click || self.cooldown <= 0.0 {
                     let pap = self.pap;
                     self.cooldown = if pap { 0.095 } else { 0.16 };
@@ -2986,7 +3044,7 @@ impl Sim {
                     self.sparks(x, y, if pap { 20 } else { 12 }, if pap { 20.0 } else { 16.0 }, [col[0], col[1], col[2], 1.0]);
                 }
             }
-            THUNDERGUN if click => {
+            THUNDERGUN if click && self.pap_anim <= 0.0 => {
                 let pap = self.pap;
                 self.firing = 1.0;
                 self.play(if pap { Sfx::ThunderPap } else { Sfx::ThunderBoom }, 1.0, x);
@@ -3027,11 +3085,24 @@ impl Sim {
             PORTAL_GUN if click => {
                 self.firing = 1.0;
                 self.play(Sfx::Portal, 0.9, x);
-                self.motif = (self.motif + 1) % 2;
-                self.portals[self.motif] = Some([x, y]);
+                let next_slot = (self.motif + 1) % 2;
+                let mut px = x;
+                let mut py = y;
+                // Enforce minimum separation so portals never infinite-ping-pong!
+                if let Some([ox, oy]) = self.portals[1 - next_slot] {
+                    let (dx, dy) = (px - ox, py - oy);
+                    let d = dx.hypot(dy);
+                    if d < 3.4 * u {
+                        let a = if d > 1.0 { dy.atan2(dx) } else { 0.0 };
+                        px = (ox + a.cos() * 3.5 * u).clamp(1.2 * u, self.w - 1.2 * u);
+                        py = (oy + a.sin() * 3.5 * u).clamp(1.2 * u, self.h - 1.2 * u);
+                    }
+                }
+                self.motif = next_slot;
+                self.portals[self.motif] = Some([px, py]);
                 let col = if self.motif == 0 { [0.08, 0.62, 1.0] } else { [1.0, 0.48, 0.06] };
-                self.mark(19, x, y, [2.2, 3.0], 0.0, [col[0], col[1], col[2], 0.0]);
-                self.sparks(x, y, 16, 14.0, [col[0], col[1], col[2], 1.0]);
+                self.mark(19, px, py, [2.2, 3.0], 0.0, [col[0], col[1], col[2], 0.0]);
+                self.sparks(px, py, 16, 14.0, [col[0], col[1], col[2], 1.0]);
             }
             GRAVITY_GUN if click => {
                 self.firing = 1.0;
@@ -3097,20 +3168,34 @@ impl Sim {
                     }
                 }
             }
-            PIXEL_PICKAXE if click => {
-                self.press = 0.9;
-                self.play(Sfx::BlockBreak, 0.95, x);
-                self.kill_termites(x, y, 2.0);
-                let gx = (x / (1.1 * u)).round() * 1.1 * u;
-                let gy = (y / (1.1 * u)).round() * 1.1 * u;
-                self.mark(18, gx, gy, [0.56, 0.56], 0.0, [0.08, 0.08, 0.10, 3.0]);
-                self.sparks(gx, gy, 10, 12.0, [0.2, 0.88, 0.98, 1.0]);
+            PIXEL_PICKAXE if input.left => {
+                if click || self.cooldown <= 0.0 {
+                    self.cooldown = 0.14;
+                    self.press = 0.9;
+                    self.play(Sfx::BlockBreak, 0.95, x);
+                    self.kill_termites(x, y, 2.0);
+                    let gx = (x / (1.1 * u)).round() * 1.1 * u;
+                    let gy = (y / (1.1 * u)).round() * 1.1 * u;
+                    // Minecraft ore palette: Diamond, Gold, Emerald, Redstone!
+                    let ores = [[0.18, 0.92, 1.0], [1.0, 0.84, 0.12], [0.12, 0.92, 0.34], [0.98, 0.14, 0.14]];
+                    let ore = ores[self.rng.below(ores.len())];
+                    self.mark(30, gx, gy, [0.58, 0.58], 0.0, [ore[0], ore[1], ore[2], 1.0]);
+                    self.sparks(gx, gy, 12, 13.0, [ore[0], ore[1], ore[2], 1.0]);
+                }
             }
             GAUNTLET if click => {
                 self.press = 1.0;
                 self.play(Sfx::Collapse, 1.0, x);
                 self.shake = 0.75;
                 self.termites.truncate(self.termites.len() / 2);
+                // Snap away half of active props & dandelions into drifting gold/ash dust!
+                let keep_props = self.props.len() / 2;
+                while self.props.len() > keep_props {
+                    if let Some(p) = self.props.pop() {
+                        self.sparks(p.pos[0], p.pos[1], 10, 8.0, [0.88, 0.74, 0.45, 1.0]);
+                    }
+                }
+                self.dandelions.truncate(self.dandelions.len() / 2);
                 for _ in 0..24 {
                     let (dx, dy) = (self.rng.range(0.05, 0.95) * self.w, self.rng.range(0.05, 0.95) * self.h);
                     self.mark(18, dx, dy, [1.1, 1.1], 0.0, [0.0, 0.0, 0.0, 1.0]);
@@ -3144,19 +3229,21 @@ impl Sim {
                     for t in &mut self.termites {
                         let (dx, dy) = (x - t.pos[0], y - t.pos[1]);
                         let dist = dx.hypot(dy).max(1.0);
-                        if dist < 6.0 * u {
+                        if dist < 6.5 * u {
                             t.pos[0] += dx / dist * 16.0 * u * dt;
                             t.pos[1] += dy / dist * 16.0 * u * dt;
                         }
                     }
+                    self.dandelions.retain(|d| (d.pos[0] - x).hypot(d.pos[1] - y) > 2.2 * u);
                     for _ in 0..first + self.ticks(dt, 0.06) {
                         self.kill_termites(x, y, 2.2);
                         self.mark(18, x, y, [1.3, 1.3], 0.0, [0.0, 0.0, 0.0, 1.0]);
                     }
                 } else if release {
                     self.play(Sfx::StarSpit, 1.0, x);
-                    self.mark(19, x, y, [2.0, 2.0], 0.0, [1.0, 0.88, 0.12, 0.0]);
-                    self.sparks(x, y, 24, 18.0, [1.0, 0.88, 0.15, 1.0]);
+                    let rot = self.rng.s() * 0.4;
+                    self.mark(28, x, y, [2.1, 2.1], rot, [1.0, 0.88, 0.12, 1.0]);
+                    self.sparks(x, y, 28, 20.0, [1.0, 0.90, 0.18, 1.0]);
                 }
             }
             SACKBOY if click && self.non_pin_props() < 24 => {
@@ -3620,5 +3707,62 @@ mod tests {
         lift(&mut s);
         hold(&mut s, [330.0, 240.0], 3.0);
         assert!(s.termites.is_empty());
+    }
+
+    #[test]
+    fn tortoise_eats_dandelions_and_snail_leaves_slime_trail() {
+        let mut s = sim();
+        s.select(TORTOISE);
+        lift(&mut s);
+        hold(&mut s, [300.0, 240.0], 0.05);
+        assert!(!s.dandelions.is_empty(), "tortoise should sprout dandelions");
+        let before = s.dandelions.len();
+        s.select(SNAIL);
+        lift(&mut s);
+        hold(&mut s, [180.0, 200.0], 0.05);
+        for _ in 0..60 * 6 {
+            s.step(1.0 / 60.0, Input::default(), true);
+        }
+        assert!(s.dandelions.len() < before, "tortoise should eat at least one dandelion");
+        assert!(s.decals.iter().any(|d| d.b[1] == 27.0), "snail should leave iridescent slime trail");
+    }
+
+    #[test]
+    fn anvil_stays_and_magnet_pulls_it() {
+        let mut s = sim();
+        s.select(ANVIL);
+        lift(&mut s);
+        hold(&mut s, [200.0, 240.0], 0.25);
+        let anvil_x0 = s.props.iter().find(|p| matches!(p.kind, PropKind::Anvil)).expect("anvil should stay").pos[0];
+        s.select(MAGNET);
+        lift(&mut s);
+        hold(&mut s, [360.0, 240.0], 0.6);
+        let anvil_x1 = s.props.iter().find(|p| matches!(p.kind, PropKind::Anvil)).expect("anvil should still exist").pos[0];
+        assert!(anvil_x1 > anvil_x0 + 8.0, "magnet should pull anvil toward cursor ({anvil_x0} -> {anvil_x1})");
+    }
+
+    #[test]
+    fn pack_a_punch_upgrades_ray_gun() {
+        let mut s = sim();
+        s.select(RAY_GUN);
+        assert!(!s.pap);
+        s.pack_a_punch([320.0, 240.0]);
+        assert!(s.pap);
+        assert!(s.sfx.iter().any(|e| e.0 == Sfx::PackAPunch));
+        lift(&mut s);
+        hold(&mut s, [320.0, 240.0], 0.05);
+        assert!(s.sfx.iter().any(|e| e.0 == Sfx::RayGunPap));
+    }
+
+    #[test]
+    fn portal_separation_prevents_ping_pong() {
+        let mut s = sim();
+        s.select(PORTAL_GUN);
+        lift(&mut s);
+        hold(&mut s, [300.0, 240.0], 0.05);
+        lift(&mut s);
+        hold(&mut s, [305.0, 240.0], 0.05);
+        let (Some(a), Some(b)) = (s.portals[0], s.portals[1]) else { panic!("two portals expected") };
+        assert!((a[0] - b[0]).hypot(a[1] - b[1]) >= 3.2 * s.u);
     }
 }

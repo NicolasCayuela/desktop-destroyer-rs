@@ -1228,13 +1228,13 @@ fn map(p0: vec3f) -> vec2f {
             r = u2(r, ell(sx - vec3f(0.36, -1.14, 0.18), vec3f(0.26, 0.22, 0.48)), select(3.0, 15.0, abs(q.z - 0.22) < 0.08));
             r = u2(r, box3(sx - vec3f(0.58, -1.12, 0.22), vec3f(0.05, 0.08, 0.09), 0.01), 8.0); // gold shoe buckle
         }
-    } else if (TOOL == 78) { // Pac-Man (glossy bright yellow sphere with animated chomping wedge mouth)
+    } else if (TOOL == 78) { // Pac-Man (glossy bright yellow sphere with exact 2D jaw-plane chomping wedge mouth)
         let chomp = 0.18 + 0.48 * abs(sin(ANIM * (8.0 + 16.0 * PRESS)));
         let q = p - vec3f(0.0, 0.0, 1.0); OBJ = q;
         let sph = length(q) - 1.02;
-        let ang = atan2(q.y, -q.x);
-        let mouth = max(abs(ang) - chomp, q.x + 0.15);
-        r = u2(r, max(sph, -mouth) * 0.85, 31.0);
+        let jc = vec2f(cos(chomp), sin(chomp));
+        let mouth = max(dot(vec2f(-q.x, abs(q.y)), vec2f(jc.y, -jc.x)), q.x + 0.15);
+        r = u2(r, max(sph, -mouth) * 0.90, 31.0);
         r = u2(r, length(q - vec3f(-0.22, 0.58, 0.82)) - 0.13, 38.0); // glossy black eye
     } else if (TOOL == 79) { // Tetromino (glossy bevelled 3D T-piece in classic Tetris neon colors)
         let q0 = p - vec3f(0.0, 0.0, 0.85);
@@ -1525,7 +1525,7 @@ fn shade(p: vec3f, ng: vec3f, obj: vec3f, sh: f32, rd: vec3f, m: i32, org: vec4f
     let r = reflect(rd, n);
     let fr = f0 + (max(vec3f(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
     var env = environment(p, r, org, rough);
-    if (k.metal > 0.5 || k.coat > 0.75) {
+    if (ICON < 0.5 && (k.metal > 0.5 || k.coat > 0.75) && rough < 0.45) {
         let hit = march(p + ng * 0.03, r, 2.6, 18);
         if (hit.x > 0.0) {
             let mm = i32(hit.y + 0.5); let g = glow(mm);
@@ -1584,7 +1584,8 @@ fn slab(ro: vec3f, rd: vec3f, lo: vec3f, hi: vec3f) -> vec2f {
             if (count < 1.5 && FACING > 0.45 && ICON < 0.5) { break; }
         } else if (ICON < 0.5 && !(TOOL == 11)) {
             // cast shadow, plus the darkening right under the object
-            if (sh > 0.999 && hit.z > 0.8) { return vec4f(0.0); }
+            if (count < 0.5 && sh > 0.999 && hit.z > 0.8) { return vec4f(0.0); }
+            if (sh > 0.999 && hit.z > 0.8) { count += 1.0; continue; }
             MARGIN = 0.9; let c1 = clamp(map(g + vec3f(0.0, 0.0, 0.12)).x / 0.14, 0.0, 1.0); let c2 = clamp(map(g + vec3f(0.0, 0.0, 0.5)).x / 0.6, 0.0, 1.0);
             let edge = min(min(g.x - v.c.x, v.c.z - g.x), min(g.y - v.c.y, v.c.w - g.y));
             sum += vec4f(0.0, 0.0, 0.0, (1.0 - mix(0.42, 1.0, sh) * mix(0.62, 1.0, c1) * mix(0.80, 1.0, c2)) * smoothstep(0.0, 0.6, edge));

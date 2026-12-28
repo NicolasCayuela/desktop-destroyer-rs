@@ -205,23 +205,29 @@ impl MeshRenderer {
         });
         let _ = sampler;
         let dir = models_dir();
-        let meshes = names
-            .iter()
-            .map(|name| {
-                let path = dir.join(format!("{name}.glb"));
-                if path.exists() {
-                    match load_glb(device, queue, &gltf_sampler, &layout, &path) {
-                        Ok(m) => Some(m),
-                        Err(e) => {
-                            eprintln!("failed to load {}: {e}", path.display());
-                            None
-                        }
+        // Load & decode all local .glb models in parallel across CPU cores!
+        let meshes: Vec<Option<GpuMesh>> = std::thread::scope(|s| {
+            let jobs: Vec<_> = names
+                .iter()
+                .map(|name| {
+                    let path = dir.join(format!("{name}.glb"));
+                    if path.exists() {
+                        let sampler_ref = &gltf_sampler;
+                        let layout_ref = &layout;
+                        Some(s.spawn(move || match load_glb(device, queue, sampler_ref, layout_ref, &path) {
+                            Ok(m) => Some(m),
+                            Err(e) => {
+                                eprintln!("failed to load {}: {e}", path.display());
+                                None
+                            }
+                        }))
+                    } else {
+                        None
                     }
-                } else {
-                    None
-                }
-            })
-            .collect();
+                })
+                .collect();
+            jobs.into_iter().map(|j| j.and_then(|h| h.join().ok().flatten())).collect()
+        });
         Self { pipeline, meshes }
     }
 

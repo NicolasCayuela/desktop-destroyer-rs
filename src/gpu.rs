@@ -577,6 +577,10 @@ impl Gpu {
             self.sheets.push(Sheet { key: k, area: a, view, bind, ready: 0 });
         }
         let Some(sheet) = self.sheets.iter().find(|s| s.key == k && s.area == a) else { return };
+        // Allocation-free fast path once all icons for this sheet are cached in VRAM
+        if f.icons.iter().all(|(t, _)| (sheet.ready >> *t) & 1 != 0) {
+            return;
+        }
         let missing: Vec<_> = f.icons.iter().filter(|(t, _)| (sheet.ready >> *t) & 1 == 0).collect();
         let todo: Vec<_> = missing.iter().filter(|(t, _)| self.available(*t)).collect();
         self.incomplete |= todo.len() < missing.len();
@@ -987,15 +991,14 @@ fn bind(
     sampler: &wgpu::Sampler,
     t: [&wgpu::TextureView; 4],
 ) -> wgpu::BindGroup {
-    let mut entries = vec![
+    let entries = [
         wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
+        wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(t[0]) },
+        wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(t[1]) },
+        wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(t[2]) },
+        wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(t[3]) },
     ];
-    entries.extend(
-        t.iter()
-            .enumerate()
-            .map(|(i, v)| wgpu::BindGroupEntry { binding: i as u32 + 2, resource: wgpu::BindingResource::TextureView(v) }),
-    );
     device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout, entries: &entries })
 }
 

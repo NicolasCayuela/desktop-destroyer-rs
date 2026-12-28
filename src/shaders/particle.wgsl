@@ -47,6 +47,7 @@ fn seg(p: vec2f, a: vec2f, b: vec2f) -> f32 { let pa = p - a; let ba = b - a; re
     if (k == 2) { a = smoothstep(0.5, 0.25, abs(v.uv.y)) * smoothstep(1.0, 0.8, abs(v.uv.x)); }
     if (k == 5) { a = max(smoothstep(0.3, 0.1, length(v.uv * vec2f(0.35, 1.0))), smoothstep(0.08, 0.02, legs(v.uv, v.c.w))); }
     if (k == 12) { let tip = max(abs(cos(v.b.w * 9.0)), 0.08); a = smoothstep(1.0, 0.85, length(vec2f(v.uv.x, v.uv.y / tip))); }
+    if (k == 10) { a *= 0.35; } // translucent water droplet shadows
     return vec4f(0.0, 0.0, 0.0, a * 0.42 / (1.0 + v.z * 0.25));
 }
 fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down like uv
@@ -87,7 +88,7 @@ fn lit(n0: vec3f, base: vec3f, metal: f32, ang: f32) -> vec3f { // n0 has y down
             let n = fbm(q * 2.6 + vec2f(seed * 20.0, t)) - 0.47;
             let k = 1.0 - length(q) + n * mix(0.55, 1.15, st);
             let fade = smoothstep(0.0, 0.12, life) * smoothstep(1.0, 0.65, life);
-            let d = smoothstep(0.12, 0.62, k) * fade;
+            let d = smoothstep(0.12, 0.62, k) * fade * smoothstep(1.0, 0.74, r);
             let hot = smoothstep(0.3, 1.0, k * fade);
             var c = mix(vec3f(0.95, 0.20, 0.02), vec3f(1.0, 0.62, 0.08), smoothstep(0.0, 0.5, hot));
             c = mix(c, vec3f(1.0, 0.95, 0.55), smoothstep(0.45, 1.0, hot));

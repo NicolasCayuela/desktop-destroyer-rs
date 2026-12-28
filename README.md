@@ -25,6 +25,8 @@ Rust + `wgpu` tribute to *Desktop Games / Stress Reducers* (2000) with **80 3D t
 | `↑` / `↓` / `F1`–`F4` | Switch tab |
 | `1`–`9`, `0` (`Shift` +10) | Pick slot |
 | `Tab` | Toggle toolbar |
+| `P` | Pack-a-Punch (or slide gun into top machine) |
+| `R` / `Backspace` | Reset desktop |
 
 ## Run
 

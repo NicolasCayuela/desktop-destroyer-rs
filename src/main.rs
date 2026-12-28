@@ -126,6 +126,8 @@ struct App {
     menu_cell: f32,
     /// Instant fullscreen 80-tool picker overlay opened by pressing Esc in-game (zero window resize!).
     picker_open: bool,
+    /// Cached clean desktop screenshot so `R` / `Backspace` instantly resets all destruction!
+    desktop_shot: Option<Image>,
     audio: Option<audio::Audio>,
     /// None while the title window is showing.
     game: Option<Game>,
@@ -151,6 +153,12 @@ struct App {
 
 impl App {
     fn new(el: &ActiveEventLoop) -> Result<Self, String> {
+        // Load system fonts & rasterize stamp atlas in parallel while the window and wgpu initialize!
+        let font_job = std::thread::spawn(|| -> Result<(text::Fonts, Image), String> {
+            let fonts = text::Fonts::load()?;
+            let stamps = fonts.stamps();
+            Ok((fonts, stamps))
+        });
         let logo = text::logo();
         let attrs = Window::default_attributes()
             .with_title("Desktop Destroyer")
@@ -166,10 +174,9 @@ impl App {
                 p.y + (s.height.saturating_sub(o.height) / 2) as i32,
             ));
         }
-        // fonts are large once parsed, so they are only kept while drawing text
-        let fonts = text::Fonts::load()?;
         let instance = gpu::instance();
         let surface = instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+        let (fonts, stamps) = font_job.join().map_err(|_| "font thread panicked".to_string())??;
         let mut picked = None;
         let mut gpu = Gpu::new(
             &instance,
@@ -184,7 +191,7 @@ impl App {
                 picked = Some((f, caps.alpha_modes[0]));
                 f
             },
-            &fonts.stamps(),
+            &stamps,
             None,
             false,
         )?;
@@ -207,7 +214,7 @@ impl App {
         gpu.set_desktop(&Image { w: 1, h: 1, px: vec![0; 4] });
         let audio = audio::Audio::new().map_err(|e| eprintln!("sound disabled: {e}")).ok();
         let now = Instant::now();
-        Ok(Self { window, surface, config, gpu, fonts, title_panel, menu_panels: [None, None, None, None], menu_cell: 0.0, picker_open: false, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
+        Ok(Self { window, surface, config, gpu, fonts, title_panel, menu_panels: [None, None, None, None], menu_cell: 0.0, picker_open: false, desktop_shot: None, audio, game: None, start: now, last: now, focused: true, pointer: [-1.0; 2], title_scroll: 0.0, title_tab: 0, panel_tab: 0, cursor: true, frames: 0, busy: 0.0, mods: ModifiersState::empty(), center_on_resize: false, stale: true })
     }
 
     fn picker_size(&self) -> (u32, u32) {
@@ -295,6 +302,7 @@ impl App {
         self.apply_game_panel(Game::cell_size(shot.w, shot.h), tab);
         self.gpu.set_desktop(&shot);
         let mut game = Game::new(&shot, self.start.elapsed().as_micros() as u32);
+        self.desktop_shot = Some(shot);
         game.input.mouse = [s.width as f32 / 2.0, s.height as f32 / 2.0];
         game.select(tool);
         self.window.set_fullscreen(Some(Fullscreen::Borderless(Some(m))));
@@ -354,6 +362,25 @@ impl App {
             self.stale = true;
         }
         self.show_cursor();
+    }
+
+    /// Instantly wipe all damage, props, and termites and restore the pristine desktop (`R` / `Backspace`).
+    fn reset_desktop(&mut self) {
+        let Some(shot) = &self.desktop_shot else { return };
+        let (tool, mouse, dock_on) = match &self.game {
+            Some(g) => (g.sim.tool, g.input.mouse, g.dock_on),
+            None => return,
+        };
+        self.gpu.set_desktop(shot);
+        let mut game = Game::new(shot, self.start.elapsed().as_micros() as u32);
+        game.input.mouse = mouse;
+        game.dock_on = dock_on;
+        game.dock_peek = 0.0;
+        game.select(tool);
+        let (cell, tab) = (game.cell, game.tab);
+        self.game = Some(game);
+        self.apply_game_panel(cell, tab);
+        self.stale = true;
     }
 
     fn set_menu(&mut self, open: bool) {
@@ -490,6 +517,10 @@ impl App {
                         self.stale = true;
                         return Ok(true);
                     }
+                }
+                if matches!(code, KeyCode::KeyR | KeyCode::Backspace) && !self.picker_open && self.game.is_some() {
+                    self.reset_desktop();
+                    return Ok(true);
                 }
                 if let Some(tab) = tab_key(code) {
                     if self.game.is_some() && !self.picker_open {
