@@ -316,6 +316,19 @@ impl Gpu {
         let scene = module(&device, include_str!("shaders/scene.wgsl"), "");
         let part = module(&device, include_str!("shaders/particle.wgsl"), "");
         let ui = module(&device, include_str!("shaders/ui.wgsl"), "");
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let meshes = crate::mesh::MeshRenderer::new(&device, &queue, &sampler, format, &crate::demo::NAMES);
+        let claimed = [AtomicU64::new(0), AtomicU64::new(0)];
+        // Skip compiling unused WGSL ray-marching pipelines for tools overridden by local .glb meshes!
+        for t in 0..TOOLS {
+            if meshes.has(t) {
+                claimed[t / 64].fetch_or(1u64 << (t % 64), Ordering::Relaxed);
+            }
+        }
         let tools = Arc::new(ToolShaders {
             device: device.clone(),
             layout: pl.clone(),
@@ -323,7 +336,7 @@ impl Gpu {
             samples: ss,
             ready: std::array::from_fn(|_| OnceLock::new()),
             wanted: AtomicUsize::new(0),
-            claimed: [AtomicU64::new(0), AtomicU64::new(0)],
+            claimed,
         });
         if !blocking {
             let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -332,12 +345,6 @@ impl Gpu {
                 std::thread::spawn(move || t.compile_all());
             }
         }
-
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: size_of::<Globals>() as u64,
@@ -358,7 +365,6 @@ impl Gpu {
         });
         let held_bg = bind(&device, &layout, &held_globals, &sampler, [&dummy; 4]);
         let canvas = Self::make_canvas(&device, &queue, &layout, &globals, &sampler, &atlas, &panel, &dummy, &blank);
-        let meshes = crate::mesh::MeshRenderer::new(&device, &queue, &sampler, format, &crate::demo::NAMES);
         Ok(Self {
             p_decal: make(&decal, "vs", "fs", true, &[target(COLOR, over, all), target(SURF, over, all)]),
             p_cool: make(

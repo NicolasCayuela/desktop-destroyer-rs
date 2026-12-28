@@ -37,17 +37,30 @@ fn at(buf: &[i16], pos: f32, wrap: bool) -> f32 {
 }
 
 impl Mixer {
-    fn new(bank: Bank) -> Self {
+    fn empty() -> Self {
         Self {
-            sfx: pack(bank.sfx),
-            loops: pack(bank.loops),
+            sfx: Vec::new(),
+            loops: Vec::new(),
             voices: Vec::with_capacity(MAX_VOICES),
             loop_pos: [0.0; Loop::COUNT],
             loop_gain: [[0.0; 2]; Loop::COUNT],
             loop_goal: [[0.0; 2]; Loop::COUNT],
         }
     }
+    fn load(&mut self, bank: Bank) {
+        self.sfx = pack(bank.sfx);
+        self.loops = pack(bank.loops);
+    }
+    #[cfg(test)]
+    fn new(bank: Bank) -> Self {
+        let mut m = Self::empty();
+        m.load(bank);
+        m
+    }
     fn frame(&mut self, step: f32) -> [f32; 2] {
+        if self.sfx.is_empty() || self.loops.is_empty() {
+            return [0.0; 2];
+        }
         let mut out = [0.0; 2];
         for v in &mut self.voices {
             let s = at(&self.sfx[v.sound], v.pos, false);
@@ -94,7 +107,13 @@ impl Audio {
             return Err(format!("unsupported sample format {:?}", cfg.sample_format()));
         }
         let (channels, step) = (cfg.channels() as usize, RATE as f32 / cfg.sample_rate().0 as f32);
-        let mixer = Arc::new(Mutex::new(Mixer::new(Bank::build())));
+        // Synthesize the 85 SFX + 20 loops in a background thread so the window opens instantaneously!
+        let mixer = Arc::new(Mutex::new(Mixer::empty()));
+        let bg_mixer = mixer.clone();
+        std::thread::spawn(move || {
+            let bank = Bank::build();
+            bg_mixer.lock().unwrap().load(bank);
+        });
         let m = mixer.clone();
         let stream = dev
             .build_output_stream(
@@ -121,6 +140,10 @@ impl Audio {
 
     pub fn update(&self, sfx: &[(Sfx, f32, f32)], loops: &[(f32, f32); Loop::COUNT]) {
         let mut m = self.mixer.lock().unwrap();
+        if m.sfx.is_empty() {
+            m.loop_goal = loops.map(gains);
+            return;
+        }
         // Coalesce identical SFX triggered on the same frame to avoid phase-stacking clipping
         let mut batch: Vec<(usize, f32, f32)> = Vec::with_capacity(sfx.len());
         for &(s, vol, pan) in sfx {

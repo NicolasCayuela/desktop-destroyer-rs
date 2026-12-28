@@ -253,7 +253,9 @@ impl MeshRenderer {
             a[2] *= sc;
         }
         // Stage per-draw uniforms & bone matrices via copy_buffer_to_buffer so multiple draws in one frame never overwrite each other
-        if let Some(skel) = &m.skel {
+        if let Some(skel) = &m.skel
+            && skel.duration > 1e-4
+        {
             let bones = eval_skeleton(skel, b[1], a[3] > 0.5);
             let stage = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("mesh_bone_stage"),
@@ -306,11 +308,13 @@ impl MeshRenderer {
     }
 }
 
+#[inline]
 fn mat_mul(a: Mat4, b: Mat4) -> Mat4 {
     let mut out = [[0.0; 4]; 4];
     for c in 0..4 {
+        let (b0, b1, b2, b3) = (b[c][0], b[c][1], b[c][2], b[c][3]);
         for r in 0..4 {
-            out[c][r] = (0..4).map(|k| a[k][r] * b[c][k]).sum();
+            out[c][r] = a[0][r] * b0 + a[1][r] * b1 + a[2][r] * b2 + a[3][r] * b3;
         }
     }
     out
@@ -772,7 +776,7 @@ fn load_glb(
         None
     };
 
-    let init_bones = [ID_MAT; MAX_BONES];
+    let init_bones = skel.as_ref().map(|sk| eval_skeleton(sk, 0.0, true)).unwrap_or([ID_MAT; MAX_BONES]);
     let bone_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("mesh_bones"),
         contents: bytemuck::cast_slice(&init_bones),

@@ -3402,22 +3402,24 @@ impl Sim {
             let k = k * flicker.range(0.5, 1.0);
             out.push(Light { p: [x, y, 0.8, 7.0], c: [1.2 * k, 1.9 * k, 3.0 * k, 0.0] });
         }
-        // flames are gathered into a coarse grid so that a wall of fire costs a dozen lights
-        let mut cells: Vec<([i32; 2], [f32; 3])> = Vec::new();
+        // flames are gathered into a small stack-allocated grid (zero per-frame heap allocation!)
+        let mut cells: [([i32; 2], [f32; 3]); 16] = [([0, 0], [0.0; 3]); 16];
+        let mut n_cells = 0usize;
         for p in self.particles.iter().filter(|p| p.kind == Kind::Fire) {
             let key = [(p.pos[0] / (3.5 * u)) as i32, (p.pos[1] / (3.5 * u)) as i32];
             let w = if p.flag == 0 { 0.4 } else { (1.0 - p.age / p.life).min(0.6) };
-            match cells.iter_mut().find(|c| c.0 == key) {
-                Some((_, s)) => {
-                    s[0] += p.pos[0] * w;
-                    s[1] += p.pos[1] * w;
-                    s[2] += w;
-                }
-                None => cells.push((key, [p.pos[0] * w, p.pos[1] * w, w])),
+            if let Some((_, s)) = cells[..n_cells].iter_mut().find(|c| c.0 == key) {
+                s[0] += p.pos[0] * w;
+                s[1] += p.pos[1] * w;
+                s[2] += w;
+            } else if n_cells < cells.len() {
+                cells[n_cells] = (key, [p.pos[0] * w, p.pos[1] * w, w]);
+                n_cells += 1;
             }
         }
-        cells.sort_by(|a, b| b.1[2].total_cmp(&a.1[2]));
-        for (_, s) in cells.into_iter().filter(|c| c.1[2] > 0.01) {
+        let slice = &mut cells[..n_cells];
+        slice.sort_by(|a, b| b.1[2].total_cmp(&a.1[2]));
+        for (_, s) in slice.iter().filter(|c| c.1[2] > 0.01) {
             if out.len() == crate::gpu::MAX_LIGHTS {
                 break;
             }
