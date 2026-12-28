@@ -644,27 +644,51 @@ impl Bank {
             }
         }
         sfx.push(finish(v, 0.92));
-        // Bowling pins clattering & knocking together
-        let mut v = vec![0.0; len(0.95)];
-        for i in 0..14 {
-            let at = i as f32 * 0.032 + r.f() * 0.035;
-            let hz = r.range(720.0, 1450.0);
-            ping(&mut v, at, hz, r.range(0.35, 0.85), 0.035);
-            ping(&mut v, at, hz * 1.62, r.range(0.18, 0.45), 0.022);
-            burst(&mut v, r, at, (2400.0, 600.0), 1.8, 0.45, 0.0005, 0.015, true);
+        // Bowling pins: heavy ball-into-headpin crack + 18 staggered maple-wood pin knocks in a bowling alley!
+        let mut v = vec![0.0; len(1.25)];
+        // Initial heavy ball-on-headpin wooden impact
+        ping(&mut v, 0.0, 220.0, 1.1, 0.055);
+        ping(&mut v, 0.0, 960.0, 0.95, 0.032);
+        burst(&mut v, r, 0.0, (4200.0, 900.0), 1.4, 1.35, 0.0005, 0.028, true);
+        // Cascade of 18 maple-wood pins scattering & clacking
+        for i in 0..18 {
+            let at = 0.025 + i as f32 * 0.036 + r.f() * 0.045;
+            let hz = r.range(860.0, 1850.0);
+            let amp = r.range(0.40, 0.95) * (1.0 - i as f32 / 24.0);
+            ping(&mut v, at, hz, amp, 0.028);
+            ping(&mut v, at, hz * 1.58, amp * 0.55, 0.018);
+            ping(&mut v, at, hz * 2.42, amp * 0.30, 0.012);
+            burst(&mut v, r, at, (3200.0, 1100.0), 2.4, amp * 0.65, 0.0004, 0.014, true);
         }
-        room(&mut v, 0.45, 1.4);
-        sfx.push(finish(v, 0.92));
-        // Strike celebration fanfare chime (Wii-Sports-inspired bright ascending arpeggio)
-        let mut v = vec![0.0; len(1.1)];
-        for (i, &hz) in [523.25f32, 659.25, 783.99, 1046.50, 1318.51].iter().enumerate() {
-            let at = i as f32 * 0.075;
-            ping(&mut v, at, hz, 0.55, 0.28);
-            ping(&mut v, at, hz * 2.0, 0.22, 0.16);
-            ping(&mut v, at, hz * 3.0, 0.10, 0.10);
+        room(&mut v, 0.58, 1.65);
+        sfx.push(finish(v, 0.96));
+        // Strike celebration: Wii-Sports-inspired triumphant brass + glockenspiel fanfare + cheering crowd swell!
+        let mut v = vec![0.0; len(1.55)];
+        // Cheering bowling-alley crowd applause swell underneath
+        let (mut cf1, mut cf2) = (Svf::default(), Svf::default());
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let swell = (t / 0.25).min(1.0) * ((1.55 - t) / 0.55).clamp(0.0, 1.0);
+            let n = r.s();
+            *o += (cf1.run(n, 1150.0, 1.4).1 * 0.45 + cf2.run(n, 2600.0, 1.8).1 * 0.35) * swell * 0.38;
         }
-        room(&mut v, 0.4, 1.3);
-        sfx.push(finish(v, 0.88));
+        // Bright ascending brass/chime Strike fanfare (G4 -> C5 -> E5 -> G5 -> C6! chord)
+        for &(at, hz, dur, a) in &[
+            (0.00, 392.00f32, 0.14, 0.55),
+            (0.08, 523.25, 0.14, 0.60),
+            (0.16, 659.25, 0.14, 0.65),
+            (0.24, 783.99, 0.16, 0.72),
+            (0.34, 1046.50, 0.78, 0.85),
+            (0.34, 783.99, 0.72, 0.58),
+            (0.34, 659.25, 0.70, 0.52),
+            (0.34, 523.25, 0.68, 0.48),
+        ] {
+            ping(&mut v, at, hz, a, dur);
+            ping(&mut v, at, hz * 2.0, a * 0.38, dur * 0.65);
+            ping(&mut v, at, hz * 3.0, a * 0.16, dur * 0.40);
+        }
+        room(&mut v, 0.50, 1.4);
+        sfx.push(finish(v, 0.94));
         // Heavy grand piano crash: huge wooden thud + loud dissonant string cluster
         let mut v = vec![0.0; len(1.6)];
         ping(&mut v, 0.0, 58.0, 1.2, 0.14);
@@ -696,17 +720,22 @@ impl Bank {
         }
         burst(&mut v, r, 0.0, (4200.0, 900.0), 1.5, 0.65, 0.004, 0.09, true);
         sfx.push(finish(v, 0.88));
-        // Ray Gun retro sci-fi laser ring sweep ("pew-wub!")
-        let mut v = vec![0.0; len(0.42)];
-        let (mut ph, mut fm) = (0.0, 0.0);
+        // Ray Gun iconic retro sci-fi plasma blast ("PEW-BZZ-WOOOW!")
+        let mut v = vec![0.0; len(0.46)];
+        let (mut ph, mut fm, mut sub) = (0.0f32, 0.0f32, 0.0f32);
         for (i, o) in v.iter_mut().enumerate() {
             let t = i as f32 / SR;
-            let hz = 180.0 + 1650.0 * (-t / 0.075).exp();
-            fm += TAU * 88.0 / SR;
-            ph += TAU * hz * (1.0 + 0.22 * fm.sin()) / SR;
-            *o = ph.sin() * env(t, 0.002, 0.14);
+            let hz = 240.0 + 2550.0 * (-t / 0.062).exp();
+            fm += TAU * (118.0 - 45.0 * (t / 0.46)) / SR;
+            ph += TAU * hz * (1.0 + 0.30 * fm.sin()) / SR;
+            sub += TAU * (135.0 * (-t / 0.10).exp() + 55.0) / SR;
+            let ring = ph.sin() * (0.68 + 0.32 * (fm * 1.5).sin());
+            *o = (ring * 0.82 + sub.sin() * 0.35) * env(t, 0.0015, 0.15);
         }
-        sfx.push(finish(v, 0.88));
+        burst(&mut v, r, 0.0, (6200.0, 1400.0), 1.8, 0.65, 0.0006, 0.045, true);
+        ping(&mut v, 0.0, 1180.0, 0.32, 0.07);
+        room(&mut v, 0.35, 1.1);
+        sfx.push(finish(v, 0.94));
         // Holy Hand Grenade angelic choir chord ("Hallelujah!")
         let mut v = vec![0.0; len(1.3)];
         for &hz in &[261.63f32, 329.63, 392.0, 523.25, 659.25] {
@@ -832,13 +861,27 @@ impl Bank {
         burst(&mut v, r, 0.05, (6800.0, 1400.0), 1.4, 1.25, 0.015, 0.45, true);
         room(&mut v, 0.75, 1.9);
         sfx.push(finish(v, 0.98));
-        // 60 CymbalClap: bright Monkey Bomb brass cymbal crash
-        let mut v = vec![0.0; len(0.45)];
-        burst(&mut v, r, 0.0, (9000.0, 4200.0), 1.2, 1.1, 0.0006, 0.14, true);
-        for &hz in &[1420.0f32, 2130.0, 2890.0, 3670.0, 4920.0, 6310.0] {
-            ping(&mut v, 0.0, hz, 0.25, 0.16);
+        // 60 CymbalClap: Monkey Bomb wind-up carnival music-box jingle + rhythmic brass cymbal claps!
+        let mut v = vec![0.0; len(1.85)];
+        // Bouncy high-pitched music-box circus melody
+        let melody = [
+            (0.00, 1046.50f32), (0.14, 1318.51), (0.28, 1567.98), (0.42, 1318.51),
+            (0.56, 1174.66), (0.70, 1479.98), (0.84, 1567.98), (0.98, 1046.50),
+            (1.12, 1318.51), (1.26, 1567.98), (1.40, 1760.00), (1.54, 1567.98),
+        ];
+        for &(at, hz) in &melody {
+            ping(&mut v, at, hz, 0.42, 0.20);
+            ping(&mut v, at, hz * 2.0, 0.18, 0.11);
         }
-        sfx.push(finish(v, 0.85));
+        // Rhythmic brass cymbal claps on every other beat
+        for &at in &[0.14f32, 0.56, 0.98, 1.40] {
+            burst(&mut v, r, at, (9200.0, 4000.0), 1.3, 0.95, 0.0006, 0.11, true);
+            for &hz in &[1480.0f32, 2210.0, 3140.0, 4680.0] {
+                ping(&mut v, at, hz, 0.18, 0.13);
+            }
+        }
+        room(&mut v, 0.42, 1.15);
+        sfx.push(finish(v, 0.90));
         // 61 NeedlerShot: crystalline Halo pink-shard zip-ping
         let mut v = vec![0.0; len(0.24)];
         voice(&mut v, |t| 2400.0 - 1500.0 * (t / 0.12).min(1.0), |t| 0.85 * env(t, 0.002, 0.065), &[1.0, 0.65, 0.35]);
@@ -979,16 +1022,23 @@ impl Bank {
         voice(&mut v, |t| 240.0 + 480.0 * (t / 0.14).min(1.0), |t| env(t, 0.006, 0.14), &[1.0, 0.35]);
         burst(&mut v, r, 0.02, (1600.0, 700.0), 3.2, 0.42, 0.004, 0.06, true);
         sfx.push(finish(v, 0.80));
-        // 81 Spare: upbeat two-chord Wii-style "Nice Spare!" chime & sparkle fanfare
-        let mut v = vec![0.0; len(1.15)];
-        for (at, hz, dur) in [
-            (0.00, 523.25, 0.20), (0.09, 659.25, 0.22), (0.18, 783.99, 0.26),
-            (0.30, 1046.5, 0.65), (0.30, 783.99, 0.60), (0.30, 659.25, 0.55),
-        ] {
-            ping(&mut v, at, hz, 0.55, dur);
+        // 81 Spare: upbeat Wii-style "Nice Spare!" chime fanfare + warm applause burst
+        let mut v = vec![0.0; len(1.25)];
+        let mut cf = Svf::default();
+        for (i, o) in v.iter_mut().enumerate() {
+            let t = i as f32 / SR;
+            let swell = (t / 0.18).min(1.0) * ((1.25 - t) / 0.45).clamp(0.0, 1.0);
+            *o += cf.run(r.s(), 1800.0, 1.5).1 * swell * 0.28;
         }
-        room(&mut v, 0.45, 1.0);
-        sfx.push(finish(v, 0.90));
+        for (at, hz, dur) in [
+            (0.00, 523.25, 0.16), (0.09, 659.25, 0.16), (0.18, 783.99, 0.18),
+            (0.28, 880.00, 0.18), (0.38, 1046.5, 0.68), (0.38, 783.99, 0.62), (0.38, 659.25, 0.58),
+        ] {
+            ping(&mut v, at, hz, 0.58, dur);
+            ping(&mut v, at, hz * 2.0, 0.22, dur * 0.6);
+        }
+        room(&mut v, 0.48, 1.1);
+        sfx.push(finish(v, 0.92));
         // 82 PackAPunch: mechanical gear-clunk + electric PaP whir + upbeat saloon/chime upgrade ding!
         let mut v = vec![0.0; len(1.35)];
         burst(&mut v, r, 0.0, (1400.0, 320.0), 1.8, 0.9, 0.002, 0.08, false);
